@@ -130,6 +130,7 @@
     chargerEspace: async function () {
       var r = await sb.from('crm_espaces').select('donnees, maj').maybeSingle();
       if (r.error) throw r.error;
+      etat.maj = r.data ? r.data.maj : null;
       return r.data ? r.data.donnees : null;
     },
     /* Enregistrement en ligne, groupé (1,2 s après la dernière modification). */
@@ -138,8 +139,18 @@
       etat.timer = setTimeout(function () { window.Compte.enregistrerMaintenant(etat.enAttente); }, 1200);
     },
     enregistrerMaintenant: async function (donnees) {
-      if (!etat.user) return;
-      var r = await sb.from('crm_espaces').upsert({ user_id: etat.user.id, donnees: donnees, maj: new Date().toISOString() });
+      if (!etat.user || etat.conflit) return;
+      /* Protection : si le CRM a été enregistré ailleurs (autre onglet, téléphone) depuis le chargement,
+         on n'écrase rien et on recharge la version la plus récente. */
+      var cur = await sb.from('crm_espaces').select('maj').maybeSingle();
+      if (!cur.error && cur.data && (!etat.maj || new Date(cur.data.maj).getTime() > new Date(etat.maj).getTime())) {
+        etat.conflit = true; etat.enAttente = null; clearTimeout(etat.timer);
+        alert('Ton CRM a été modifié ailleurs (un autre onglet ou appareil). La page va se recharger avec la version la plus récente.');
+        location.reload(); return;
+      }
+      var quand = new Date().toISOString();
+      var r = await sb.from('crm_espaces').upsert({ user_id: etat.user.id, donnees: donnees, maj: quand });
+      if (!r.error) { etat.maj = quand; etat.enAttente = null; }
       var p = document.querySelector('.nav__compte small');
       if (p) p.textContent = r.error ? 'Échec de l’enregistrement en ligne' : 'Enregistré en ligne · ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
       if (r.error && window.toast) window.toast('Enregistrement en ligne impossible : vérifie ta connexion');
