@@ -374,3 +374,11 @@ body.over .bag-count{background:#fff;color:var(--ink)}
 }
 @media (min-width:760px){ .cats.cats3{grid-template-columns:repeat(3,1fr)} }
 .sec-head + .cats{margin-top:0}
+
+/* Héros pleine largeur, façon maquette Maison (J. Birnbach) */
+.hero.wide{grid-template-columns:1fr}
+.hero.wide .hero-tile{height:100svh}
+.hero.wide .hero-tile img{object-position:74% 35%}
+@media (min-width:760px){.hero.wide .hero-tile img{object-position:60% 35%}}
+@media (min-width:760px){.hero.wide{grid-template-columns:1fr}.hero.wide .hero-tile{height:min(92vh,960px)}.hero.wide .hero-cap{left:64px;bottom:72px}}
+@media (min-width:1100px){.hero.wide .hero-cap h1{font-size:72px}}

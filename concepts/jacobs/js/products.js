@@ -13,7 +13,7 @@ window.JJ_CATEGORIES = [
 var IGP = 'https://www.instagram.com/jacobs_jewelry_casablanca/';
 window.JJ_PRODUCTS = [
   {
-    id: 'eclat-royal-saphirs', cat: 'earrings', hero: true, best: true,
+    id: 'eclat-royal-saphirs', cat: 'earrings', best: true,
     name: { fr: 'L’Éclat Royal, saphirs et diamants bleus', en: 'L’Éclat Royal, sapphires and blue diamonds' },
     heroTitle: { fr: 'L’Éclat Royal|saphirs et diamants bleus', en: 'L’Éclat Royal|sapphires and blue diamonds' },
     desc: { fr: 'Pendants d’oreilles à deux cabochons ovales bleu profond, chacun entouré d’une couronne de pierres bleues.', en: 'Drop earrings with two deep blue oval cabochons, each framed by a crown of blue stones.' },
@@ -23,7 +23,17 @@ window.JJ_PRODUCTS = [
     post: IGP + 'p/DgCfmoeI5Z4/', date: '2026-11-22'
   },
   {
+    id: 'boucles-filigrane', cat: 'earrings', best: true, hero: true, heroImg: 1,
+    name: { fr: 'Boucles fleurs en filigrane', en: 'Filigree flower earrings' },
+    heroTitle: { fr: 'L’art du filigrane|boucles fleurs', en: 'The art of filigree|flower earrings' },
+    desc: { fr: 'Pendants d’oreilles en fleurs travaillées en filigrane, sertis de pierres rouges et vertes, terminés par un croissant et une goutte.', en: 'Flower drop earrings in filigree work, set with red and green stones, ending in a crescent and a drop.' },
+    caption: '', price: null,
+    images: ['assets/ig/boucles-filigrane-fond-blanc.jpg', 'assets/ig/filigrane-boucles.jpg'],
+    post: IGP + 'p/Df-bewHCtn_/', date: '2026-11-20'
+  },
+  {
     id: 'collier-plastron-filigrane', cat: 'necklaces', hero: true, best: true,
+    heroWide: 'assets/ig/heros-collier-filigrane-porte.jpg', heroWideSm: 'assets/ig/heros-collier-filigrane-porte-1200.jpg', /* photo éditoriale générée (Google Flow) à partir de la vraie photo du collier */
     name: { fr: 'Collier plastron en filigrane', en: 'Filigree bib necklace' },
     heroTitle: { fr: 'Le plastron|un collier en filigrane', en: 'The bib|a filigree necklace' },
     desc: { fr: 'Un collier plastron à pampilles en filigrane et pierres de couleur, sur un cordon vert.', en: 'A bib necklace with filigree drops and coloured stones, on a green cord.' },
@@ -39,14 +49,6 @@ window.JJ_PRODUCTS = [
     price: null,
     images: ['assets/ig/ceinture-fond-blanc.jpg', 'assets/ig/ceinture-or-18k.jpg'],
     post: IGP + 'reel/DgVMtr6IN0C/', date: '2026-11-29'
-  },
-  {
-    id: 'boucles-filigrane', cat: 'earrings', best: true,
-    name: { fr: 'Boucles fleurs en filigrane', en: 'Filigree flower earrings' },
-    desc: { fr: 'Pendants d’oreilles en fleurs travaillées en filigrane, sertis de pierres rouges et vertes, terminés par un croissant et une goutte.', en: 'Flower drop earrings in filigree work, set with red and green stones, ending in a crescent and a drop.' },
-    caption: '', price: null,
-    images: ['assets/ig/boucles-filigrane-fond-blanc.jpg', 'assets/ig/filigrane-boucles.jpg'],
-    post: IGP + 'p/Df-bewHCtn_/', date: '2026-11-20'
   },
   {
     id: 'collier-cordon-vert', cat: 'necklaces', best: true,

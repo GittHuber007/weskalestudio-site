@@ -57,6 +57,9 @@
       'fil.p1': 'Le filigrane assemble des fils de métal très fins, torsadés puis soudés un à un, pour dessiner des fleurs, des volutes et des dentelles d’or.',
       'fil.p2': 'Chez Jacobs Jewelry, ces fleurs ajourées accueillent des pierres rouges et vertes, et se prolongent en croissants et en gouttes : des pièces qui portent la mémoire de la joaillerie marocaine.',
       'fil.cta': 'Voir les boucles en filigrane',
+      'roy.eyebrow': 'Pièce phare', 'roy.t1': 'L’Éclat Royal,', 'roy.t2': 'saphirs et diamants bleus',
+      'roy.p': 'Deux cabochons ovales bleu profond, chacun entouré d’une couronne de pierres bleues : des pendants d’oreilles pensés pour la lumière.',
+      'roy.cite': 'Jacobs Jewelry, sur Instagram', 'roy.cta': 'Découvrir L’Éclat Royal',
       'belt.eyebrow': 'Pièce d’exception', 'belt.t1': 'La ceinture', 'belt.t2': 'en or 18 carats',
       'belt.p': 'Des plaques ciselées serties de pierres vertes, un cordon tressé vert et or, un pompon : la ceinture se porte comme un bijou à part entière.',
       'belt.cite': 'Jacobs Jewelry, sur Instagram', 'belt.cta': 'Découvrir la ceinture',
@@ -131,7 +134,13 @@
     if (!DATA.length) return '<p class="empty">' + t('notfound') + '</p>';
     var heroes = DATA.filter(function (p) { return p.hero; });
     if (!heroes.length) heroes = DATA.slice(0, 2);
-    var hero = heroes.slice(0, 2).map(function (p, i) {
+    var wide = DATA.filter(function (p) { return p.heroWide; })[0];
+    var hero = wide ? (function (p) {
+      var parts = (L(p.heroTitle) || L(p.name)).split('|');
+      return '<a class="hero-tile" href="#/piece/' + esc(p.id) + '"><img src="' + esc(p.heroWide) + '" srcset="' + esc(p.heroWideSm) + ' 1200w, ' + esc(p.heroWide) + ' 2200w" sizes="100vw" alt="' + esc(L(p.name)) + ', porté" fetchpriority="high">' +
+        '<div class="hero-cap"><p class="eyebrow">' + t('hero.eyebrow') + '</p><h1>' + esc(parts[0]) + (parts[1] ? '<em>' + esc(parts[1]) + '</em>' : '') + '</h1>' +
+        '<span class="link">' + t('cta.discover') + '</span></div><span class="scroll-cue" aria-hidden="true"></span></a>';
+    })(wide) : heroes.slice(0, 2).map(function (p, i) {
       var parts = (L(p.heroTitle) || L(p.name)).split('|');
       var H = i === 0 ? 'h1' : 'h2';
       return '<a class="hero-tile" href="#/piece/' + esc(p.id) + '">' + img(p, p.heroImg || 0, { eager: i === 0, pos: p.heroPos }) +
@@ -165,7 +174,7 @@
         '<p class="reveal">' + t(k + (quote ? '.p' : '.p1')) + '</p>' + (quote ? '' : '<p class="reveal">' + t(k + '.p2') + '</p>') +
         '<a class="link reveal" href="#/piece/' + esc(sp.id) + '">' + t(k + '.cta') + '</a></div></section>';
     }
-    return '<section class="hero">' + hero + '</section>' +
+    return '<section class="hero' + (wide ? ' wide' : '') + '">' + hero + '</section>' +
       '<section class="intro"><p class="eyebrow reveal">' + t('intro.eyebrow') + '</p>' +
       '<h2 class="reveal">' + t('intro.t1') + '<em>' + t('intro.t2') + '</em></h2>' +
       '<ul class="trust reveal"><li>' + t('trust.1') + '</li><li>' + t('trust.2') + '</li><li>' + t('trust.3') + '</li></ul>' +
@@ -174,7 +183,7 @@
       (showGrid ? '<div class="sec-head"><p class="eyebrow reveal">' + t('sel.eyebrow') + '</p><h2 class="reveal">' + t('sel.t') + '</h2><p class="reveal">' + t('sel.p') + '</p></div>' +
         '<section class="grid">' + best.slice(0, 8).map(card).join('') + '</section>' +
         '<div class="more"><a class="btn btn-line" href="#/shop">' + t('cta.all') + '</a></div>' : '') +
-      story('boucles-filigrane', 'fil', 1, false, false) + story('ceinture-or-18k', 'belt', 1, true, true) + steps;
+      story('eclat-royal-saphirs', 'roy', 1, false, true) + story('boucles-filigrane', 'fil', 1, true, false) + story('ceinture-or-18k', 'belt', 1, false, true) + steps;
   }
 
   function viewShop(catId) {
