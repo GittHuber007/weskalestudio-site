@@ -5,36 +5,43 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/; connect-src 'self' https://qlwubgdhimtvtelkxgzc.supabase.co; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <title>CRM · Weskale Studio</title>
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <div class="app">
   <aside class="nav">
-    <a class="nav__logo" href="#/tableau"><img src="assets/logo-w.png" alt=""><span>Weskale<small>CRM</small></span></a>
+    <a class="nav__logo" href="#/tableau"><img src="assets/logo-w-96.png" width="44" height="20" alt=""><span>Weskale<small>CRM</small></span></a>
     <button class="nav__cherche" data-chercher><span>⌕ Rechercher</span><kbd>⌘K</kbd></button>
-    <nav class="nav__liens">
-      <a href="#/tableau" data-r="tableau"><i>◧</i><span>Tableau</span></a>
-      <a href="#/pipeline" data-r="pipeline"><i>▥</i><span>Pipeline</span></a>
-      <a href="#/prospection" data-r="prospection"><i>➚</i><span>À contacter</span></a>
-      <a href="#/devis" data-r="devis"><i>€</i><span>Devis</span></a>
-      <a href="#/contacts" data-r="contacts"><i>◉</i><span>Contacts</span></a>
-      <a href="#/agenda" data-r="agenda"><i>▦</i><span>Agenda</span></a>
-      <a href="#/appels" data-r="appels"><i>☎</i><span>Appels</span></a>
-      <a href="#/suivi" data-r="suivi"><i>↻</i><span>Suivi</span></a>
-      <a href="#/analytics" data-r="analytics"><i>▲</i><span>Analytics</span></a>
-      <a href="#/taches" data-r="taches"><i>✓</i><span>Tâches</span><b class="pastille" id="nbTaches"></b></a>
-      <a href="#/reglages" data-r="reglages"><i>⚙</i><span>Réglages</span></a>
+    <nav class="nav__liens" aria-label="Navigation principale">
+      <a href="#/tableau" data-r="tableau"><i aria-hidden="true">◧</i><span>Tableau</span></a>
+      <a href="#/pipeline" data-r="pipeline"><i aria-hidden="true">▥</i><span>Pipeline</span></a>
+      <a href="#/contacts" data-r="contacts"><i aria-hidden="true">◉</i><span>Contacts</span></a>
+      <a href="#/taches" data-r="taches"><i aria-hidden="true">✓</i><span>Tâches</span><b class="pastille" id="nbTaches"></b></a>
+      <input type="checkbox" class="nav__plus-case" id="navPlus" aria-controls="navPlusPanneau">
+      <label class="nav__plus" for="navPlus"><i aria-hidden="true">⋯</i><span>Plus</span></label>
+      <div class="nav__plus-panneau" id="navPlusPanneau">
+        <button class="nav__plus-cherche" data-chercher><i aria-hidden="true">⌕</i><span>Rechercher un contact</span></button>
+        <a href="#/prospection" data-r="prospection"><i aria-hidden="true">➚</i><span>À contacter</span></a>
+        <a href="#/devis" data-r="devis"><i aria-hidden="true">€</i><span>Devis</span></a>
+        <a href="#/agenda" data-r="agenda"><i aria-hidden="true">▦</i><span>Agenda</span></a>
+        <a href="#/appels" data-r="appels"><i aria-hidden="true">☎</i><span>Appels</span></a>
+        <a href="#/suivi" data-r="suivi"><i aria-hidden="true">↻</i><span>Suivi</span></a>
+        <a href="#/analytics" data-r="analytics"><i aria-hidden="true">▲</i><span>Analytics</span></a>
+        <a href="#/reglages" data-r="reglages"><i aria-hidden="true">⚙</i><span>Réglages</span></a>
+        <div class="nav__compte" hidden><b></b><small class="mono">Connecté</small><button data-deco>Se déconnecter</button></div>
+      </div>
     </nav>
-    <div class="nav__compte" hidden><b></b><small class="mono">Connecté</small><button data-deco>Se déconnecter</button></div>
     <p class="nav__demo mono">Données de démonstration</p>
   </aside>
   <main class="vue" id="vue"></main>
 </div>
 <div class="voile" id="voile" hidden><div class="modale" id="modale" role="dialog" aria-modal="true"></div></div>
-<div class="toast" id="toast" hidden></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="compte.js?v=2"></script>
-<script src="app.js?v=20"></script>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
+<script src="compte.js?v=4"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>
