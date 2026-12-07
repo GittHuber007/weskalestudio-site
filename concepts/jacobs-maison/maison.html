@@ -6,10 +6,9 @@
 <title>La maison · Jacobs Jewelry</title>
 <meta name="description" content="Jacobs Jewelry, maison de joaillerie à Casablanca. Commandes sur WhatsApp et par téléphone.">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#FFFCF5">
+<meta name="theme-color" content="#fffcf5">
 <link rel="icon" href="data:,">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link rel="preload" as="font" type="font/woff2" href="fonts/instrument-sans-latin.woff2" crossorigin>
 <link rel="stylesheet" href="maison.css">
 <script src="maison.js" defer></script>
 </head>
@@ -18,84 +17,96 @@
 <header class="hd">
   <div class="hd-top">
     <div class="hd-l">
-      <button class="burger ico" data-drawer data-al-fr="Menu" data-al-en="Menu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M3 8h18M3 16h18"/></svg></button>
-      <div class="lang"><button type="button" data-lang="fr" aria-pressed="true">FR</button><i>/</i><button type="button" data-lang="en" aria-pressed="false">EN</button></div>
+      <button class="burger" data-drawer data-al-fr="Menu" data-al-en="Menu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M3 8h18M3 16h18"/></svg></button>
+      <div class="lang"><button data-lang="fr" aria-pressed="true">FR</button><i></i><button data-lang="en" aria-pressed="false">EN</button></div>
+      <a class="region" href="https://wa.me/212661484609?text=Bonjour%20Jacobs%20Jewelry%2C%20je%20souhaite%20des%20informations%20sur%20vos%20bijoux." data-wa-fr="https://wa.me/212661484609?text=Bonjour%20Jacobs%20Jewelry%2C%20je%20souhaite%20des%20informations%20sur%20vos%20bijoux." data-wa-en="https://wa.me/212661484609?text=Hello%20Jacobs%20Jewelry%2C%20I%20would%20like%20some%20information%20about%20your%20jewellery." target="_blank" rel="noopener" data-fr="Commande sur WhatsApp" data-en="Order on WhatsApp">Commande sur WhatsApp</a>
     </div>
-    <a class="logo" href="index.html" aria-label="Jacobs Jewelry"><b>Jacobs</b><span>Casablanca</span></a>
+    <a class="logo" href="index.html" aria-label="Jacobs Jewelry"><b>JACOBS</b><span>Casablanca</span></a>
     <div class="hd-r">
-      <a class="ico" href="collection.html" data-al-fr="Toutes les pièces" data-al-en="All pieces" aria-label="Toutes les pièces"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></a>
-      <a class="ico" href="https://wa.me/212661484609?text=Bonjour%20Jacobs%20Jewelry%2C%20je%20souhaite%20des%20informations%20sur%20vos%20bijoux." data-wa-fr="https://wa.me/212661484609?text=Bonjour%20Jacobs%20Jewelry%2C%20je%20souhaite%20des%20informations%20sur%20vos%20bijoux." data-wa-en="https://wa.me/212661484609?text=Hello%20Jacobs%20Jewelry%2C%20I%20would%20like%20some%20information%20about%20your%20jewellery." target="_blank" rel="noopener" data-al-fr="Écrire sur WhatsApp" data-al-en="Write on WhatsApp" aria-label="Écrire sur WhatsApp"><svg class="fill" viewBox="0 0 24 24"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.9-4.45 9.9-9.91A9.85 9.85 0 0 0 12.04 2Zm5.8 14.03c-.24.68-1.42 1.3-1.95 1.35-.5.05-1.13.07-1.82-.11a16.5 16.5 0 0 1-1.65-.61c-2.9-1.25-4.8-4.18-4.94-4.37-.15-.2-1.18-1.57-1.18-3s.75-2.13 1.01-2.42c.27-.3.58-.37.78-.37h.56c.18 0 .42-.07.66.5.24.58.83 2.01.9 2.15.07.15.12.32.02.52-.1.2-.15.32-.3.49-.14.17-.3.38-.44.51-.15.15-.3.3-.13.6.17.29.76 1.25 1.63 2.03 1.12 1 2.07 1.31 2.36 1.46.29.14.46.12.63-.08.17-.2.73-.85.92-1.14.2-.3.39-.24.66-.15.27.1 1.71.81 2 .96.3.15.49.22.56.34.07.12.07.7-.17 1.37Z"/></svg></a>
+      <a href="collection.html" data-al-fr="Toutes les pièces" data-al-en="All pieces" aria-label="Toutes les pièces"><svg viewBox="0 0 24 24"><circle cx="10.6" cy="10.6" r="6.4"/><path d="m15.4 15.4 4.8 4.8"/></svg></a>
+      <a href="https://wa.me/212661484609?text=Bonjour%20Jacobs%20Jewelry%2C%20je%20souhaite%20des%20informations%20sur%20vos%20bijoux." data-wa-fr="https://wa.me/212661484609?text=Bonjour%20Jacobs%20Jewelry%2C%20je%20souhaite%20des%20informations%20sur%20vos%20bijoux." data-wa-en="https://wa.me/212661484609?text=Hello%20Jacobs%20Jewelry%2C%20I%20would%20like%20some%20information%20about%20your%20jewellery." target="_blank" rel="noopener" data-al-fr="Écrire sur WhatsApp" data-al-en="Write on WhatsApp" aria-label="Écrire sur WhatsApp"><svg class="fill" viewBox="0 0 24 24"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.9-4.45 9.9-9.91A9.85 9.85 0 0 0 12.04 2Zm5.8 14.03c-.24.68-1.42 1.3-1.95 1.35-.5.05-1.13.07-1.82-.11a16.5 16.5 0 0 1-1.65-.61c-2.9-1.25-4.8-4.18-4.94-4.37-.15-.2-1.18-1.57-1.18-3s.75-2.13 1.01-2.42c.27-.3.58-.37.78-.37h.56c.18 0 .42-.07.66.5.24.58.83 2.01.9 2.15.07.15.12.32.02.52-.1.2-.15.32-.3.49-.14.17-.3.38-.44.51-.15.15-.3.3-.13.6.17.29.76 1.25 1.63 2.03 1.12 1 2.07 1.31 2.36 1.46.29.14.46.12.63-.08.17-.2.73-.85.92-1.14.2-.3.39-.24.66-.15.27.1 1.71.81 2 .96.3.15.49.22.56.34.07.12.07.7-.17 1.37Z"/></svg></a>
     </div>
   </div>
-  <nav class="hd-nav" aria-label="Menu principal"><a href="collection.html?c=earrings" data-fr="Boucles d’oreilles" data-en="Earrings">Boucles d’oreilles</a><a href="collection.html?c=necklaces" data-fr="Colliers et pendentifs" data-en="Necklaces and pendants">Colliers et pendentifs</a><a href="collection.html?c=belts" data-fr="Ceintures" data-en="Belts">Ceintures</a><a href="collection.html" data-fr="Toutes les pièces" data-en="All pieces">Toutes les pièces</a><a href="maison.html" data-fr="La maison" data-en="The house">La maison</a></nav>
+  <nav class="hd-nav" aria-label="Menu principal"><a href="collection.html?c=earrings" data-fr="Boucles d’oreilles" data-en="Earrings">Boucles d’oreilles</a><a href="collection.html?c=necklaces" data-fr="Colliers et pendentifs" data-en="Necklaces and pendants">Colliers et pendentifs</a><a href="collection.html?c=belts" data-fr="Ceintures" data-en="Belts">Ceintures</a><a href="collection.html" data-fr="Toutes les pièces" data-en="All pieces">Toutes les pièces</a><a href="maison.html" data-fr="La maison" data-en="The house">La maison</a><a href="maison.html#commander" data-fr="Commander" data-en="Ordering">Commander</a></nav>
 </header>
 <aside class="drawer" aria-label="Menu">
-  <div class="drawer-top"><span class="caps" data-fr="Menu" data-en="Menu">Menu</span><button class="ico" data-drawer data-al-fr="Fermer" data-al-en="Close" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></button></div>
-  <nav><a href="collection.html?c=earrings" data-fr="Boucles d’oreilles" data-en="Earrings">Boucles d’oreilles</a><a href="collection.html?c=necklaces" data-fr="Colliers et pendentifs" data-en="Necklaces and pendants">Colliers et pendentifs</a><a href="collection.html?c=belts" data-fr="Ceintures" data-en="Belts">Ceintures</a><a href="collection.html" data-fr="Toutes les pièces" data-en="All pieces">Toutes les pièces</a><a href="maison.html" data-fr="La maison" data-en="The house">La maison</a><a href="https://wa.me/212661484609?text=Bonjour%20Jacobs%20Jewelry%2C%20je%20souhaite%20des%20informations%20sur%20vos%20bijoux." data-wa-fr="https://wa.me/212661484609?text=Bonjour%20Jacobs%20Jewelry%2C%20je%20souhaite%20des%20informations%20sur%20vos%20bijoux." data-wa-en="https://wa.me/212661484609?text=Hello%20Jacobs%20Jewelry%2C%20I%20would%20like%20some%20information%20about%20your%20jewellery." target="_blank" rel="noopener" data-fr="Commander sur WhatsApp" data-en="Order on WhatsApp">Commander sur WhatsApp</a></nav>
-  <address><span data-fr="Casablanca, Maroc" data-en="Casablanca, Morocco">Casablanca, Maroc</span><br><a href="tel:+212661484609">+212 6 61 48 46 09</a><br><a href="https://www.instagram.com/jacobs_jewelry_casablanca/" target="_blank" rel="noopener">@jacobs_jewelry_casablanca</a></address>
+  <div class="drawer-top"><span data-fr="Menu" data-en="Menu">Menu</span><button data-drawer data-al-fr="Fermer" data-al-en="Close" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></button></div>
+  <nav><a href="collection.html?c=earrings" data-fr="Boucles d’oreilles" data-en="Earrings">Boucles d’oreilles</a><a href="collection.html?c=necklaces" data-fr="Colliers et pendentifs" data-en="Necklaces and pendants">Colliers et pendentifs</a><a href="collection.html?c=belts" data-fr="Ceintures" data-en="Belts">Ceintures</a><a href="collection.html" data-fr="Toutes les pièces" data-en="All pieces">Toutes les pièces</a><a href="maison.html" data-fr="La maison" data-en="The house">La maison</a><a href="maison.html#commander" data-fr="Commander" data-en="Ordering">Commander</a><a href="https://wa.me/212661484609?text=Bonjour%20Jacobs%20Jewelry%2C%20je%20souhaite%20des%20informations%20sur%20vos%20bijoux." data-wa-fr="https://wa.me/212661484609?text=Bonjour%20Jacobs%20Jewelry%2C%20je%20souhaite%20des%20informations%20sur%20vos%20bijoux." data-wa-en="https://wa.me/212661484609?text=Hello%20Jacobs%20Jewelry%2C%20I%20would%20like%20some%20information%20about%20your%20jewellery." target="_blank" rel="noopener" data-fr="Commander sur WhatsApp" data-en="Order on WhatsApp">Commander sur WhatsApp</a></nav>
+  <div class="drawer-lang"><button data-lang="fr" aria-pressed="true">Français</button><button data-lang="en" aria-pressed="false">English</button></div>
+  <p><span data-fr="Casablanca, Maroc" data-en="Casablanca, Morocco">Casablanca, Maroc</span><br><a href="tel:+212661484609">+212 6 61 48 46 09</a><br><a href="https://www.instagram.com/jacobs_jewelry_casablanca/" target="_blank" rel="noopener">@jacobs_jewelry_casablanca</a></p>
 </aside>
 <main id="main">
 
-<section class="hero dark" aria-label="Le collier plastron en filigrane" style="height:min(80vh,780px)">
-  <img src="img/maison-plastron.webp" alt="Le collier plastron en filigrane sur un buste noir" fetchpriority="high" width="900" height="1200">
-</section>
-<div class="col-h">
+<section class="hero short">
+  <img src="img/band-house.webp" alt="Le collier plastron en filigrane, porté" fetchpriority="high" decoding="async">
   <h1 data-fr="La maison" data-en="The house">La maison</h1>
-  <p data-fr="Casablanca" data-en="Casablanca">Casablanca</p>
-</div>
+</section>
 
-<section class="say" data-r>
-  <span class="caps" data-fr="Jacobs Jewelry" data-en="Jacobs Jewelry">Jacobs Jewelry</span>
+<section class="say">
   <h2 data-fr="Maison de joaillerie à Casablanca" data-en="Maison de joaillerie in Casablanca">Maison de joaillerie à Casablanca</h2>
   <p data-fr="Chaque pièce se commande directement auprès de la maison, sur WhatsApp ou par téléphone. Envoyez le nom de la pièce : la maison vous confirme son prix et sa disponibilité." data-en="Each piece is ordered directly with the house, on WhatsApp or by phone. Send the name of the piece: the house confirms its price and availability with you.">Chaque pièce se commande directement auprès de la maison, sur WhatsApp ou par téléphone. Envoyez le nom de la pièce : la maison vous confirme son prix et sa disponibilité.</p>
 </section>
 
-<div class="facts" data-r>
-  <div><b data-fr="Ville" data-en="City">Ville</b><span data-fr="Casablanca, Maroc" data-en="Casablanca, Morocco">Casablanca, Maroc</span></div>
-  <div><b data-fr="Commandes et contact" data-en="Orders and contact">Commandes et contact</b><span><a href="tel:+212661484609">+212 6 61 48 46 09</a></span></div>
-  <div><b>Instagram</b><span><a href="https://www.instagram.com/jacobs_jewelry_casablanca/" target="_blank" rel="noopener">@jacobs_jewelry_casablanca</a></span></div>
+<div class="facts">
+  <div><b>10</b><span data-fr="pièces présentées ici" data-en="pieces shown here">pièces présentées ici</span></div>
+  <div><b data-fr="18 carats" data-en="18 carat">18 carats</b><span data-fr="l’or de la ceinture et des boucles baroques" data-en="the gold of the belt and the baroque earrings">l’or de la ceinture et des boucles baroques</span></div>
+  <div><b>Casablanca</b><span data-fr="Maroc" data-en="Morocco">Maroc</span></div>
 </div>
 
-<section class="eras u3" aria-label="Univers">
-  <a href="collection.html?c=earrings"><b data-fr="Boucles d’oreilles" data-en="Earrings">Boucles d’oreilles</b><span data-fr="4 pièces" data-en="4 pieces">4 pièces</span></a><a href="collection.html?c=necklaces"><b data-fr="Colliers et pendentifs" data-en="Necklaces and pendants">Colliers et pendentifs</b><span data-fr="5 pièces" data-en="5 pieces">5 pièces</span></a><a href="collection.html?c=belts"><b data-fr="Ceintures" data-en="Belts">Ceintures</b><span data-fr="1 pièce" data-en="1 piece">1 pièce</span></a>
+<section class="band">
+  <img src="img/band-ceinture.webp" alt="La ceinture en or 18 carats sur un marbre" loading="lazy" decoding="async">
+  <a class="band-txt" href="#ceinture"><h2 data-fr="La ceinture en or 18 carats" data-en="The 18 carat gold belt">La ceinture en or 18 carats</h2>
+    <span class="under" data-fr="Découvrir" data-en="Discover">Découvrir</span></a>
 </section>
 
-<section class="duo" aria-label="Commander et suivre la maison">
-  <article data-r>
-    <a href="pieces/eclat-royal-saphirs.html"><div class="ph"><img src="img/duo-eclat-porte.webp" alt="Les pendants d’oreilles L’Éclat Royal, portés" loading="lazy" width="900" height="1200"></div></a>
+<section class="say" id="ceinture">
+  <span class="kicker" data-fr="Sur Instagram" data-en="On Instagram (translated)">Sur Instagram</span>
+  <h2 data-fr="« Ceinture en or 18 carats, une pièce d’exception qui sublime chaque silhouette avec élégance et raffinement. »" data-en="“An 18 carat gold belt, an exceptional piece that enhances every silhouette with elegance and refinement.”">« Ceinture en or 18 carats, une pièce d’exception qui sublime chaque silhouette avec élégance et raffinement. »</h2>
+  <p data-fr="Une ceinture à plaques ciselées serties de pierres vertes, montée sur un cordon tressé vert et or à pompon." data-en="A belt of chiselled plaques set with green stones, on a braided green and gold cord with a tassel.">Une ceinture à plaques ciselées serties de pierres vertes, montée sur un cordon tressé vert et or à pompon.</p>
+</section>
+
+<section class="duo">
+  <article>
+    <a href="pieces/eclat-royal-saphirs.html"><span class="ph"><img src="img/duo-saphirs.webp" alt="Les pendants d’oreilles L’Éclat Royal sur un velours bleu nuit" loading="lazy" decoding="async"></span></a>
     <h2 data-fr="Sur WhatsApp" data-en="On WhatsApp">Sur WhatsApp</h2>
-    <p data-fr="Touchez « Commander sur WhatsApp » : le message avec le nom de la pièce est prêt. La maison vous confirme le prix et la disponibilité." data-en="Tap “Order on WhatsApp”: the message with the name of the piece is ready. The house confirms the price and availability with you.">Touchez « Commander sur WhatsApp » : le message avec le nom de la pièce est prêt. La maison vous confirme le prix et la disponibilité.</p>
-    <a class="link" href="https://wa.me/212661484609?text=Bonjour%20Jacobs%20Jewelry%2C%20je%20souhaite%20des%20informations%20sur%20vos%20bijoux." data-wa-fr="https://wa.me/212661484609?text=Bonjour%20Jacobs%20Jewelry%2C%20je%20souhaite%20des%20informations%20sur%20vos%20bijoux." data-wa-en="https://wa.me/212661484609?text=Hello%20Jacobs%20Jewelry%2C%20I%20would%20like%20some%20information%20about%20your%20jewellery." target="_blank" rel="noopener" data-fr="Commander sur WhatsApp" data-en="Order on WhatsApp">Commander sur WhatsApp</a>
+    <p data-fr="Touchez « Commander sur WhatsApp » : le message avec le nom de la pièce est prêt. La maison vous confirme le prix et la disponibilité." data-en="Tap “Order on WhatsApp”: the message with the name of the piece is ready. The house confirms the price and availability with you.">Touchez « Commander sur WhatsApp » : le message avec le nom de la pièce est prêt. La maison vous confirme le prix et la disponibilité.</p>
+    <a class="under" href="https://wa.me/212661484609?text=Bonjour%20Jacobs%20Jewelry%2C%20je%20souhaite%20des%20informations%20sur%20vos%20bijoux." data-wa-fr="https://wa.me/212661484609?text=Bonjour%20Jacobs%20Jewelry%2C%20je%20souhaite%20des%20informations%20sur%20vos%20bijoux." data-wa-en="https://wa.me/212661484609?text=Hello%20Jacobs%20Jewelry%2C%20I%20would%20like%20some%20information%20about%20your%20jewellery." target="_blank" rel="noopener" data-fr="Commander sur WhatsApp" data-en="Order on WhatsApp">Commander sur WhatsApp</a>
   </article>
-  <article data-r>
-    <a href="pieces/collier-cordon-vert.html"><div class="ph"><img src="img/duo-pampilles-porte.webp" alt="Le collier à pampilles émaillées, porté" loading="lazy" width="900" height="1200"></div></a>
+  <article>
+    <a href="pieces/boucles-filigrane.html"><span class="ph"><img src="img/duo-filigrane.webp" alt="Les boucles fleurs en filigrane sur un présentoir noir" loading="lazy" decoding="async"></span></a>
     <h2 data-fr="Sur Instagram" data-en="On Instagram">Sur Instagram</h2>
     <p data-fr="Toutes les pièces de la maison, sur son compte Instagram." data-en="Every piece of the house, on its Instagram account.">Toutes les pièces de la maison, sur son compte Instagram.</p>
-    <a class="link" href="https://www.instagram.com/jacobs_jewelry_casablanca/" target="_blank" rel="noopener">@jacobs_jewelry_casablanca</a>
+    <a class="under" href="https://www.instagram.com/jacobs_jewelry_casablanca/" target="_blank" rel="noopener" data-fr="@jacobs_jewelry_casablanca" data-en="@jacobs_jewelry_casablanca">@jacobs_jewelry_casablanca</a>
   </article>
+</section>
+
+<section class="visit" id="commander">
+  <div>
+    <h2 data-fr="Commander" data-en="Ordering">Commander</h2>
+    <p data-fr="Choisissez votre pièce sur ce site. Touchez « Commander sur WhatsApp » : le message avec le nom de la pièce est prêt. La maison vous confirme le prix et la disponibilité." data-en="Choose your piece on this site. Tap “Order on WhatsApp”: the message with the name of the piece is ready. The house confirms the price and availability with you.">Choisissez votre pièce sur ce site. Touchez « Commander sur WhatsApp » : le message avec le nom de la pièce est prêt. La maison vous confirme le prix et la disponibilité.</p>
+    <a class="btn btn-k" href="https://wa.me/212661484609?text=Bonjour%20Jacobs%20Jewelry%2C%20je%20souhaite%20des%20informations%20sur%20vos%20bijoux." data-wa-fr="https://wa.me/212661484609?text=Bonjour%20Jacobs%20Jewelry%2C%20je%20souhaite%20des%20informations%20sur%20vos%20bijoux." data-wa-en="https://wa.me/212661484609?text=Hello%20Jacobs%20Jewelry%2C%20I%20would%20like%20some%20information%20about%20your%20jewellery." target="_blank" rel="noopener" data-fr="Commander sur WhatsApp" data-en="Order on WhatsApp">Commander sur WhatsApp</a>
+  </div>
+  <dl>
+    <div><dt data-fr="Ville" data-en="City">Ville</dt><dd data-fr="Casablanca, Maroc" data-en="Casablanca, Morocco">Casablanca, Maroc</dd></div>
+    <div><dt data-fr="WhatsApp et téléphone" data-en="WhatsApp and telephone">WhatsApp et téléphone</dt><dd><a href="tel:+212661484609">+212 6 61 48 46 09</a></dd></div>
+    <div><dt>Instagram</dt><dd><a href="https://www.instagram.com/jacobs_jewelry_casablanca/" target="_blank" rel="noopener">@jacobs_jewelry_casablanca</a></dd></div>
+  </dl>
 </section>
 </main>
 <footer class="ft">
   <div class="ft-in">
     <div>
-      <a class="logo" style="align-items:flex-start;text-align:left" href="index.html" aria-label="Jacobs Jewelry"><b>Jacobs</b><span>Casablanca</span></a>
-      <address><span data-fr="Jacobs Jewelry, Casablanca, Maroc" data-en="Jacobs Jewelry, Casablanca, Morocco">Jacobs Jewelry, Casablanca, Maroc</span></address>
+      <a class="ft-logo" href="index.html" aria-label="Jacobs Jewelry"><b>JACOBS</b><span>Casablanca</span></a>
+      <address data-fr="Jacobs Jewelry, Casablanca, Maroc" data-en="Jacobs Jewelry, Casablanca, Morocco">Jacobs Jewelry, Casablanca, Maroc</address>
+      <a class="ft-tel" href="tel:+212661484609">+212 6 61 48 46 09</a>
     </div>
-    <div>
-      <h4 data-fr="Univers" data-en="Collections">Univers</h4>
-      <ul><li><a href="collection.html?c=earrings" data-fr="Boucles d’oreilles" data-en="Earrings">Boucles d’oreilles</a></li><li><a href="collection.html?c=necklaces" data-fr="Colliers et pendentifs" data-en="Necklaces and pendants">Colliers et pendentifs</a></li><li><a href="collection.html?c=belts" data-fr="Ceintures" data-en="Belts">Ceintures</a></li><li><a href="collection.html" data-fr="Toutes les pièces" data-en="All pieces">Toutes les pièces</a></li></ul>
-    </div>
-    <div>
-      <h4 data-fr="Commander" data-en="Ordering">Commander</h4>
-      <ul>
-        <li><a href="https://wa.me/212661484609?text=Bonjour%20Jacobs%20Jewelry%2C%20je%20souhaite%20des%20informations%20sur%20vos%20bijoux." data-wa-fr="https://wa.me/212661484609?text=Bonjour%20Jacobs%20Jewelry%2C%20je%20souhaite%20des%20informations%20sur%20vos%20bijoux." data-wa-en="https://wa.me/212661484609?text=Hello%20Jacobs%20Jewelry%2C%20I%20would%20like%20some%20information%20about%20your%20jewellery." target="_blank" rel="noopener" data-fr="Commander sur WhatsApp" data-en="Order on WhatsApp">Commander sur WhatsApp</a></li>
-        <li><a href="tel:+212661484609">+212 6 61 48 46 09</a></li>
-        <li><a href="maison.html" data-fr="La maison" data-en="The house">La maison</a></li>
-      </ul>
-    </div>
-    <div>
-      <h4 data-fr="Suivre la maison" data-en="Follow the house">Suivre la maison</h4>
-      <ul><li><a href="https://www.instagram.com/jacobs_jewelry_casablanca/" target="_blank" rel="noopener">@jacobs_jewelry_casablanca</a></li></ul>
+    <div><h4 data-fr="Les pièces" data-en="The pieces">Les pièces</h4><ul><li><a href="collection.html?c=earrings" data-fr="Boucles d’oreilles" data-en="Earrings">Boucles d’oreilles</a></li><li><a href="collection.html?c=necklaces" data-fr="Colliers et pendentifs" data-en="Necklaces and pendants">Colliers et pendentifs</a></li><li><a href="collection.html?c=belts" data-fr="Ceintures" data-en="Belts">Ceintures</a></li><li><a href="collection.html" data-fr="Toutes les pièces" data-en="All pieces">Toutes les pièces</a></li></ul></div>
+    <div><h4 data-fr="La maison" data-en="The house">La maison</h4><ul>
+      <li><a href="maison.html" data-fr="La maison" data-en="The house">La maison</a></li>
+      <li><a href="maison.html#commander" data-fr="Commander" data-en="Ordering">Commander</a></li>
+      <li><a href="https://wa.me/212661484609?text=Bonjour%20Jacobs%20Jewelry%2C%20je%20souhaite%20des%20informations%20sur%20vos%20bijoux." data-wa-fr="https://wa.me/212661484609?text=Bonjour%20Jacobs%20Jewelry%2C%20je%20souhaite%20des%20informations%20sur%20vos%20bijoux." data-wa-en="https://wa.me/212661484609?text=Hello%20Jacobs%20Jewelry%2C%20I%20would%20like%20some%20information%20about%20your%20jewellery." target="_blank" rel="noopener" data-fr="Commander sur WhatsApp" data-en="Order on WhatsApp">Commander sur WhatsApp</a></li></ul></div>
+    <div><h4 data-fr="Suivre la maison" data-en="Follow the house">Suivre la maison</h4><ul>
+      <li><a href="https://www.instagram.com/jacobs_jewelry_casablanca/" target="_blank" rel="noopener">@jacobs_jewelry_casablanca</a></li></ul>
       <small data-fr="Les nouvelles pièces de la maison, sur Instagram." data-en="New pieces from the house, on Instagram.">Les nouvelles pièces de la maison, sur Instagram.</small>
     </div>
   </div>

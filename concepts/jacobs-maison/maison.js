@@ -1,110 +1,100 @@
-/* Jacobs Jewelry, maquette « Maison » : langue FR par défaut (EN au choix), en-tête, tiroir,
-   liens WhatsApp traduits, filtre par univers, zoom. Gabarit : Berganza Maison. */
+/* Jacobs Jewelry, maquette prospect. Gabarit Elizabeth Gage : bascule FR/EN (FR par défaut), menu, filtres,
+   zoom. Pas de panneau de contact : chaque bouton ouvre WhatsApp avec le message prérempli dans la langue choisie. */
 (function () {
-  var d = document;
-  function $(s, r) { return (r || d).querySelector(s); }
-  function $$(s, r) { return [].slice.call((r || d).querySelectorAll(s)); }
+  'use strict';
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var KEY = 'jacobs-maison-lang';
 
-  /* ---------- langue : FR par défaut, EN au choix ---------- */
-  var lang = 'fr';
-  try { lang = localStorage.getItem(KEY) || 'fr'; } catch (e) { }
-  var grid = $('.cgrid'), state = { cat: 'all' };
-  function applyLang(L) {
-    lang = (L === 'en') ? 'en' : 'fr';
-    d.documentElement.lang = lang;
+  /* ---------------------------------------------------------------- langue */
+  var LANG = 'fr';
+  try { LANG = localStorage.getItem(KEY) === 'en' ? 'en' : 'fr'; } catch (err) { }
+
+  function applyLang(lang) {
+    LANG = lang === 'en' ? 'en' : 'fr';
+    document.documentElement.lang = LANG;
     $$('[data-fr]').forEach(function (el) {
-      var v = el.getAttribute('data-' + lang);
-      if (v !== null) el.textContent = v;
+      var v = el.getAttribute('data-' + LANG);
+      if (v !== null) el.innerHTML = v;
     });
     $$('[data-al-fr]').forEach(function (el) {
-      var v = el.getAttribute('data-al-' + lang);
+      var v = el.getAttribute('data-al-' + LANG);
       if (v !== null) el.setAttribute('aria-label', v);
     });
     /* liens WhatsApp : le message prérempli suit la langue */
     $$('[data-wa-fr]').forEach(function (a) {
-      var v = a.getAttribute('data-wa-' + lang);
+      var v = a.getAttribute('data-wa-' + LANG);
       if (v) a.href = v;
     });
-    $$('.lang button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.lang === lang); });
-    try { localStorage.setItem(KEY, lang); } catch (e) { }
-    if (grid) apply();
+    $$('[data-lang]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === LANG));
+    });
+    try { localStorage.setItem(KEY, LANG); } catch (err) { }
+    count();
   }
-  $$('.lang button').forEach(function (b) {
-    b.addEventListener('click', function () { applyLang(b.dataset.lang); });
+
+  $$('[data-lang]').forEach(function (b) {
+    b.addEventListener('click', function () { applyLang(b.getAttribute('data-lang')); });
   });
 
-  /* ---------- en-tête qui s'efface vers le bas ---------- */
-  var hd = $('.hd'), lastY = scrollY;
-  addEventListener('scroll', function () {
-    var y = scrollY;
-    hd.classList.toggle('hide', y > 260 && y > lastY + 3);
-    if (y < lastY - 3) hd.classList.remove('hide');
-    lastY = y;
-  }, { passive: true });
-
-  /* ---------- tiroir mobile ---------- */
-  var dr = $('.drawer');
+  /* ------------------------------------------------------------------ menu */
+  var drawer = $('.drawer');
   $$('[data-drawer]').forEach(function (b) {
     b.addEventListener('click', function () {
-      var on = !dr.classList.contains('on');
-      dr.classList.toggle('on', on);
-      d.body.style.overflow = on ? 'hidden' : '';
+      drawer.classList.toggle('on');
+      document.body.style.overflow = drawer.classList.contains('on') ? 'hidden' : '';
     });
   });
+  if (drawer) $$('nav a', drawer).forEach(function (a) {
+    a.addEventListener('click', function () { drawer.classList.remove('on'); document.body.style.overflow = ''; });
+  });
 
-  /* ---------- apparition au défilement ---------- */
-  var io = new IntersectionObserver(function (es) {
-    es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
-  }, { rootMargin: '0px 0px -6% 0px' });
-  $$('[data-r]').forEach(function (el) { io.observe(el); });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Escape') return;
+    if (drawer) { drawer.classList.remove('on'); document.body.style.overflow = ''; }
+    var z = $('.zoom'); if (z) z.classList.remove('on');
+  });
 
-  /* ---------- filtre par univers ---------- */
-  function apply() {
-    var cards = $$('.card', grid), n = 0;
-    cards.forEach(function (c) {
-      var show = state.cat === 'all' || c.dataset.cat === state.cat;
-      c.hidden = !show;
-      if (show) n++;
-    });
-    $$('.tabs button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.cat === state.cat); });
-    var cnt = $('.count');
-    if (cnt) cnt.textContent = n + (lang === 'fr' ? (n > 1 ? ' pièces' : ' pièce') : (n > 1 ? ' pieces' : ' piece'));
-    var meta = window.CATS && window.CATS[state.cat];
-    if (meta) {
-      var h = $('.col-h h1'), p = $('.col-h p');
-      if (h) { h.textContent = meta[lang === 'fr' ? 0 : 2]; h.setAttribute('data-fr', meta[0]); h.setAttribute('data-en', meta[2]); }
-      if (p) { p.textContent = meta[lang === 'fr' ? 1 : 3]; p.setAttribute('data-fr', meta[1]); p.setAttribute('data-en', meta[3]); }
-    }
-    var q = new URLSearchParams();
-    if (state.cat !== 'all') q.set('c', state.cat);
-    history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : ''));
+  /* --------------------------------------------------------------- filtres */
+  function count() {
+    var c = $('.count'); if (!c) return;
+    var n = $$('.tiles.wide .tile').filter(function (t) { return !t.hidden; }).length;
+    c.textContent = LANG === 'fr'
+      ? (n > 1 ? n + ' pièces' : n + ' pièce')
+      : (n > 1 ? n + ' pieces' : n + ' piece');
   }
-  if (grid) {
-    var p0 = new URLSearchParams(location.search).get('c');
-    if (p0 && window.CATS && window.CATS[p0]) state.cat = p0;
+  function filter(key) {
+    $$('.tiles.wide .tile').forEach(function (t) {
+      t.hidden = !(key === 'all' || t.getAttribute('data-cat') === key);
+    });
     $$('.tabs button').forEach(function (b) {
-      b.addEventListener('click', function () { state.cat = b.dataset.cat; apply(); });
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-f') === key));
     });
+    count();
+  }
+  $$('.tabs button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var k = b.getAttribute('data-f');
+      filter(k);
+      history.replaceState(null, '', k === 'all' ? location.pathname : location.pathname + '?c=' + k);
+    });
+  });
+  if ($('.tabs')) {
+    var want = new URLSearchParams(location.search).get('c');
+    filter($$('.tabs button').some(function (b) { return b.getAttribute('data-f') === want; }) ? want : 'all');
   }
 
-  /* ---------- zoom sur une photo ---------- */
-  var zm = $('.zoom');
-  function closeZoom() { if (zm) { zm.classList.remove('on'); d.body.style.overflow = ''; } }
-  if (zm) {
-    $$('.gal figure[data-zoom]').forEach(function (f) {
-      f.addEventListener('click', function () {
-        $('img', zm).src = f.dataset.zoom;
-        zm.classList.add('on');
-        d.body.style.overflow = 'hidden';
+  /* ------------------------------------------------------------------ zoom */
+  var zoom = $('.zoom');
+  if (zoom) {
+    $$('[data-zoom]').forEach(function (fig) {
+      fig.addEventListener('click', function () {
+        zoom.querySelector('img').src = fig.getAttribute('data-zoom');
+        zoom.classList.add('on');
       });
     });
-    zm.addEventListener('click', closeZoom);
+    zoom.addEventListener('click', function () { zoom.classList.remove('on'); });
   }
 
-  addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') { closeZoom(); if (dr) { dr.classList.remove('on'); d.body.style.overflow = ''; } }
-  });
-
-  applyLang(lang);
+  applyLang(LANG);
 })();
