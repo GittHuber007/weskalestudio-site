@@ -1,0 +1,17 @@
+/* Fichier généré par _build.py --images. Ne pas modifier à la main. */
+/* Faces : vraies cartes du site (_source/cartes/), dos : même matière, texte retiré. */
+.card[data-tier="signature"] .front .tex{background-image:url(../img/face-signature-1600.webp)}
+@media (max-width:860px){.card[data-tier="signature"] .front .tex{background-image:url(../img/face-signature-800.webp)}}
+.card[data-tier="signature"] .back .tex{background-image:url(../img/back-signature-1600.webp)}
+@media (max-width:860px){.card[data-tier="signature"] .back .tex{background-image:url(../img/back-signature-800.webp)}}
+.card[data-tier="circle"] .front .tex{background-image:url(../img/face-circle-1600.webp)}
+@media (max-width:860px){.card[data-tier="circle"] .front .tex{background-image:url(../img/face-circle-800.webp)}}
+.card[data-tier="circle"] .back .tex{background-image:url(../img/back-circle-1600.webp)}
+@media (max-width:860px){.card[data-tier="circle"] .back .tex{background-image:url(../img/back-circle-800.webp)}}
+.card[data-tier="vip"] .front .tex{background-image:url(../img/face-vip-1600.webp)}
+@media (max-width:860px){.card[data-tier="vip"] .front .tex{background-image:url(../img/face-vip-800.webp)}}
+.card[data-tier="vip"] .back .tex{background-image:url(../img/back-vip-1600.webp)}
+@media (max-width:860px){.card[data-tier="vip"] .back .tex{background-image:url(../img/back-vip-800.webp)}}
+.card[data-tier="signature"] .edge{background:linear-gradient(90deg,#110f0d,#27231e 45%,#161411)}
+.card[data-tier="circle"] .edge{background:linear-gradient(90deg,#64605e,#e4dbd7 45%,#7f7a78)}
+.card[data-tier="vip"] .edge{background:linear-gradient(90deg,#795b23,#ffd051 45%,#9a742d)}
