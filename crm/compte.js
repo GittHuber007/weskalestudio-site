@@ -23,7 +23,9 @@
     donnees: null,      // dernière version locale à envoyer
     attente: false,     // des modifications ne sont pas encore en ligne
     envoi: false, timer: null, essais: 0,
-    rev: 0              // compteur de modifications locales
+    rev: 0,             // compteur de modifications locales
+    bloque: false,      // session expirée : plus d'envoi tant qu'on n'est pas reconnecté
+    conflits: 0, sortie: false
   };
 
   function el(html) { var d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; }
@@ -129,7 +131,11 @@
   async function verifierAcces(user) {
     etat.user = user;
     var r = await sb.from('crm_acces').select('role, nom').maybeSingle();
-    if (r.error || !r.data) { refuse(); return false; }
+    while (r.error) {   /* réseau ou serveur : ce n'est pas un refus d'accès */
+      await new Promise(function (res) { erreurLecture(res); });
+      r = await sb.from('crm_acces').select('role, nom').maybeSingle();
+    }
+    if (!r.data) { refuse(); return false; }
     etat.role = r.data.role; etat.nom = r.data.nom;
     return true;
   }
@@ -206,14 +212,14 @@
 
   /* ---------- envoi ---------- */
   async function envoyer() {
-    if (!etat.pret || !etat.attente || etat.envoi || !etat.donnees) return;
+    if (!etat.pret || !etat.attente || etat.envoi || !etat.donnees || etat.bloque) return;
     etat.envoi = true; clearTimeout(etat.timer);
     statut('Enregistrement…');
     var aEnvoyer = etat.donnees, texte = JSON.stringify(aEnvoyer), revEnvoi = etat.rev;
     try {
       var r = await sb.rpc('crm_enregistrer', { p_donnees: JSON.parse(texte), p_version: etat.version });
       if (r.error) throw r.error;
-      etat.version = r.data; etat.base = texte; etat.essais = 0;
+      etat.version = r.data; etat.base = texte; etat.essais = 0; etat.conflits = 0;
       if (etat.rev === revEnvoi) etat.attente = false;       // rien de nouveau pendant l'envoi
       ecrireCache();
       statut(etat.attente ? 'Modifications en cours…' : 'Enregistré en ligne · ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
@@ -230,7 +236,9 @@
           etat.base = JSON.stringify(serveur);
           etat.donnees = fusion; etat.attente = true; etat.rev++; ecrireCache();
           if (window.Compte.surFusion) window.Compte.surFusion(fusion);
-          etat.envoi = false; return envoyer();
+          etat.envoi = false; etat.conflits++;
+          if (etat.conflits > 3) { programmer(Math.min(30000, 1000 * etat.conflits)); return; }
+          return envoyer();
         } catch (e2) { m = 'reseau'; }
       }
       if (/garde_vidage/.test(m)) {
@@ -244,6 +252,7 @@
         if (window.toast) window.toast('Sécurité : vider tout le CRM d’un coup est bloqué. La version en ligne est rétablie.');
       } else if (/JWT|jwt|401|PGRST30|not authenticated|acces_non_autorise|permission denied/.test(m) && etat.essais >= 1) {
         /* Session expirée ou accès retiré : réessayer ne sert à rien. Les modifications restent gardées dans ce navigateur. */
+        etat.bloque = true; clearTimeout(etat.timer); etat.timer = null;
         statut('Session expirée : reconnecte-toi pour enregistrer (tes modifications sont gardées)', true);
         if (window.toast) window.toast('Session expirée : déconnecte-toi puis reconnecte-toi. Tes modifications sont gardées dans ce navigateur.');
       } else {
@@ -255,7 +264,7 @@
       }
     }
     etat.envoi = false;
-    if (etat.attente && !etat.timer) programmer(400);
+    if (etat.attente && !etat.timer && !etat.bloque) programmer(400);
   }
   function programmer(ms) { clearTimeout(etat.timer); etat.timer = setTimeout(function () { etat.timer = null; envoyer(); }, ms); }
 
@@ -272,7 +281,7 @@
       return new Promise(async function (resolve) {
         var fini = false;
         async function ok(user) { if (fini) return; if (await verifierAcces(user)) { fini = true; cacher(); resolve(user); } }
-        sb.auth.onAuthStateChange(function (ev) { if (ev === 'PASSWORD_RECOVERY') formNouveauMdp(ok); });
+        sb.auth.onAuthStateChange(function (ev) { if (ev === 'PASSWORD_RECOVERY') formNouveauMdp(ok); if ((ev === 'TOKEN_REFRESHED' || ev === 'SIGNED_IN') && etat.bloque) { etat.bloque = false; etat.essais = 0; statut('Session rétablie : enregistrement…'); programmer(300); } });
         if (/type=recovery/.test(location.hash)) { formNouveauMdp(ok); return; }
         var s = await sb.auth.getSession();
         if (s.data && s.data.session) { await ok(s.data.session.user); return; }
@@ -284,7 +293,7 @@
     /* Lit l'espace en ligne. Renvoie les données à afficher. Ne rend la main qu'après une lecture réussie. */
     preparer: async function () {
       for (;;) {
-        var r = await sb.from('crm_espaces').select('donnees, version').eq('user_id', etat.user.id).maybeSingle();
+        var r = await Promise.race([sb.from('crm_espaces').select('donnees, version').eq('user_id', etat.user.id).maybeSingle(), new Promise(function (res) { setTimeout(function () { res({ error: { message: 'delai' } }); }, 20000); })]);
         if (!r.error) {
           var serveur = r.data ? r.data.donnees : null;
           etat.version = r.data ? r.data.version : 0;
@@ -323,16 +332,21 @@
       if (etat.chargement || !etat.pret) return;
       etat.donnees = donnees; etat.attente = true; etat.rev++; ecrireCache();
       statut('Modifications en cours…');
-      if (!etat.envoi) programmer(600);
+      if (!etat.envoi && !etat.bloque) programmer(600);
     },
     envoyerMaintenant: function () { if (etat.attente) { clearTimeout(etat.timer); etat.timer = null; return envoyer(); } },
 
     deconnexion: async function () {
+      if (etat.sortie) return; etat.sortie = true;   /* un seul départ à la fois (double clic) */
+      try {
+      for (var i = 0; i < 40 && etat.envoi; i++) await new Promise(function (res) { setTimeout(res, 250); });   /* attendre l'envoi en cours */
       if (etat.attente) { await window.Compte.envoyerMaintenant(); }
-      if (etat.attente && !confirm('Des modifications ne sont pas encore enregistrées en ligne. Se déconnecter quand même ?')) return;
+      for (var j = 0; j < 40 && etat.envoi; j++) await new Promise(function (res) { setTimeout(res, 250); });
+      if (etat.attente && !confirm('Des modifications ne sont pas encore enregistrées en ligne. Se déconnecter quand même ?')) { etat.sortie = false; return; }
       try { localStorage.removeItem(cleCache()); if (!local) localStorage.removeItem(CLE_ANCIENNE); } catch (e) {}
       await sb.auth.signOut();
       location.reload();
+      } catch (e) { etat.sortie = false; }
     }
   };
 

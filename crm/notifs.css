@@ -1,0 +1,59 @@
+/* CRM Weskale · module « Notifications et avis » (notifs.css).
+   Toutes les classes sont préfixées .nf- : rien de style.css n'est redéfini.
+   Couleurs par --marque / --marque-texte, comme le reste du CRM. */
+
+/* ---------- entrée de navigation « Aujourd'hui » (injectée dans .nav__plus-panneau) ---------- */
+.nf-nav{display:flex;align-items:center;gap:12px;padding:10px 12px;border:0;border-radius:10px;background:transparent;color:var(--sourd);font-weight:500;font-size:15px;cursor:pointer;width:100%;text-align:left;position:relative}
+.nf-nav i{font-style:normal;display:inline-grid;place-items:center;width:20px;height:20px;line-height:0;opacity:.8;flex:none}
+.nf-nav:hover{background:var(--carte);color:var(--blanc)}
+.nf-nav--du{color:var(--blanc)}
+.nf-nav--du i{color:var(--marque);opacity:1}
+.nf-pastille{margin-left:auto}
+
+/* ---------- panneau « Aujourd'hui » (posé dans la fenêtre de l'app) ---------- */
+/* La fenêtre de l'app, seulement quand elle porte notre panneau : aucun état laissé derrière nous. */
+.modale:has(.nf-panneau){width:min(620px,100%)}
+.nf-titre{display:flex;align-items:center;gap:8px}
+.nf-intro{padding:0 0 10px}
+.nf-panneau{display:flex;flex-direction:column;gap:14px}
+.nf-sec h3{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--sourd);display:flex;align-items:center;gap:8px}
+.nf-sec .vide{padding:8px 0}
+.nf-ligne{width:100%;text-align:left;background:transparent;border:0;border-top:1px solid var(--trait);cursor:pointer;color:inherit}
+.nf-ligne:hover{background:var(--carte2)}
+.nf-ligne--fixe{cursor:default}
+.nf-ligne--fixe:hover{background:transparent}
+.nf-ligne .ligne__t b{white-space:normal}
+.nf-actions{flex-wrap:wrap}
+
+/* ---------- fiche contact : bloc Avis client ---------- */
+.nf-avis__intro{padding:0 0 10px}
+.nf-avis__actions{align-items:center}
+.nf-etat{font-size:14px;margin:0 0 8px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--sourd)}
+.nf-alerte{background:var(--rouge-doux);border:1px solid rgba(255,107,94,.4);color:var(--blanc);border-radius:10px;padding:10px 12px;font-size:14px;margin:0}
+.nf-alerte a{color:var(--marque)}
+
+/* ---------- réglages ---------- */
+.nf-note{background:var(--marque-doux);border:1px solid var(--trait2);border-radius:10px;padding:10px 12px;font-size:14px;margin:0 0 10px;line-height:1.5}
+.nf-reg__etat{padding:0 0 8px}
+.nf-reg__perm{margin-bottom:12px}
+.nf-reg__grille{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.nf-reg__grille--large{grid-template-columns:minmax(0,1fr)}
+.nf-reg__h3{font-size:16px;font-weight:800;margin:18px 0 6px}
+.nf-reg__intro{padding:0 0 8px}
+.nf-var{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--marque);white-space:nowrap}
+.nf-reg__herite{padding:0;overflow-wrap:anywhere}
+.nf-champ{display:flex;flex-direction:column;gap:5px;min-width:0}
+.nf-champ .mono{font-size:10.5px}
+.nf-champ textarea.champ{resize:vertical;min-height:84px;line-height:1.5}
+.nf-case{display:flex;align-items:center;gap:8px;font-size:14px;min-height:38px;cursor:pointer}
+.nf-reg__actions{margin-top:14px}
+@media (max-width:620px){.nf-reg__grille{grid-template-columns:minmax(0,1fr)}}
+
+/* Barre du bas sur mobile : l'entrée vit dans le panneau « Plus », en tuile comme ses voisines. */
+@media (max-width:900px){
+  .nf-nav{flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:64px;padding:6px 2px;font-size:12px;line-height:1.2;text-align:center;background:var(--carte2)}
+  .nf-nav i{font-size:18px;width:22px;height:22px}
+  .nf-nav .ico{width:20px;height:20px}
+  .nf-pastille{position:absolute;top:3px;left:calc(50% + 7px);margin:0;padding:0 6px;line-height:16px}
+  .nf-nav span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}

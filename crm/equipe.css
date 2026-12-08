@@ -1,0 +1,49 @@
+/* CRM Weskale · module « Équipe » (equipe.css).
+   Toutes les classes sont préfixées .eq- : rien de style.css n'est redéfini. */
+
+/* ---------- pastille d'un membre ---------- */
+.eq-pas{display:inline-flex;align-items:center;gap:6px;max-width:150px;min-width:0;font-size:var(--fs-dense);color:var(--blanc);background:color-mix(in srgb,var(--eq-c,var(--marque)) 14%,transparent);border:1px solid color-mix(in srgb,var(--eq-c,var(--marque)) 45%,transparent);border-radius:20px;padding:2px 9px 2px 7px;line-height:1.3}
+.eq-pas__p{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--eq-c,var(--marque))}
+.eq-pas__n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.eq-pas--seule{padding:2px 6px;max-width:none}
+.eq-pas--seule .eq-pas__n{display:none}
+.eq-vide{color:var(--sourd)}
+
+/* ---------- liste des contacts ---------- */
+.eq-col{white-space:nowrap}
+.eq-filtre{max-width:200px}
+
+/* ---------- fiche contact ---------- */
+.eq-fiche select{width:100%}
+.eq-interdit{padding:22px 0}
+
+/* ---------- pipeline ---------- */
+.carte .eq-pas{max-width:110px;margin-right:auto}
+
+/* ---------- tableau de bord ---------- */
+.eq-tb{margin-bottom:16px}
+.eq-tb__intro{padding:0 0 10px}
+.eq-tb__l{gap:10px;flex-wrap:wrap}
+.eq-tb__v{min-width:70px;text-align:right}
+
+/* ---------- réglages ---------- */
+.eq-reg{margin-top:16px}
+.eq-reg__intro{padding:0 0 12px}
+.eq-reg__intro b{color:var(--blanc);font-weight:700}
+.eq-moi{display:flex;flex-direction:column;gap:5px;max-width:340px;margin-bottom:14px}
+.eq-reg__liste .eq-m{gap:10px;flex-wrap:wrap}
+.eq-m .ligne__t{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.eq-m__nom{flex:1 1 150px;min-width:0;max-width:260px;padding:5px 9px}
+.eq-m__role{flex:0 0 auto;max-width:170px}
+.eq-reg__ajout{margin-top:12px;align-items:center}
+.eq-reg__ajout input{flex:1 1 180px;min-width:0;max-width:280px}
+
+/* ---------- contrôle neutralisé par le rôle ---------- */
+.eq-ro{opacity:.45;cursor:not-allowed}
+label.btn.eq-ro{pointer-events:none}
+a.eq-ro{pointer-events:none}
+
+@media (max-width:760px){
+  .eq-m__role{max-width:none;flex:1 1 140px}
+  .eq-tb__v{text-align:left}
+}

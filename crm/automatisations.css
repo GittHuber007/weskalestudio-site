@@ -1,0 +1,84 @@
+/* Automatisations : page #/automatisations. Compléments de style.css.
+   Écrivain unique : Web Designer (repris le 03/12/2026, vague 4). Les couleurs passent par --marque et --marque-texte. */
+
+/* ---------- Liste des règles ---------- */
+.auto-bloc{margin-bottom:16px}
+.auto-regle{flex-wrap:wrap;align-items:flex-start;gap:14px;padding:14px 12px;margin:0 -12px;border-radius:12px;transition:background .15s}
+.auto-regle:hover{background:rgba(255,255,255,.02)}
+.auto-regle:has(.interrupteur input:checked){background:var(--marque-trace);box-shadow:inset 3px 0 0 var(--marque)}
+.auto-regle .ligne__t{min-width:min(240px,100%);flex:1 1 320px}
+.auto-regle .ligne__t b{white-space:normal;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:15px;line-height:1.35}
+.auto-regle .ligne__t small{display:block;margin-top:4px;line-height:1.5;max-width:90ch}
+.auto-regle .tag{font-size:11.5px;padding:2px 8px}
+.auto-boutons{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-left:auto}
+.auto-boutons .mini{align-self:stretch;min-width:32px}
+
+/* Interrupteur : 42 × 24 visibles, cible de 44 px au doigt */
+.interrupteur{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;cursor:pointer;margin-top:-2px;min-height:28px}
+.interrupteur input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;width:100%;height:100%;z-index:1}
+.interrupteur i{display:block;width:42px;height:24px;border-radius:20px;background:var(--carte2);border:1px solid var(--trait-champ);position:relative;transition:background .15s,border-color .15s}
+.interrupteur i::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--sourd);transition:transform .15s,background .15s}
+.interrupteur input:checked+i{background:var(--marque);border-color:var(--marque)}
+.interrupteur input:checked+i::after{transform:translateX(18px);background:var(--marque-texte)}
+.interrupteur input:focus-visible+i{outline:2px solid var(--marque);outline-offset:2px}
+
+/* ---------- Journal ---------- */
+.auto-log{align-items:flex-start;gap:12px}
+.auto-log>.tag{flex:none;min-width:58px;justify-content:center;margin-top:2px}
+.auto-log .ligne__t b{white-space:normal}
+.auto-detail{display:block;margin-top:2px;overflow-wrap:anywhere;color:var(--sourd)}
+
+/* ---------- Éditeur : Quand… Si… Alors…, trois étapes numérotées et reliées ---------- */
+.vue{counter-reset:auto-etape}
+.auto-bloc:has(>h2>.auto-mot){position:relative;counter-increment:auto-etape;padding-left:62px}
+.auto-bloc:has(>h2>.auto-mot)>h2{min-height:30px}
+.auto-mot{display:inline-flex;align-items:center;gap:10px;font-weight:800;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--marque)}
+.auto-mot::before{content:counter(auto-etape);position:absolute;left:18px;top:16px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--marque);color:var(--marque-texte);font:800 13px/1 "Inter Tight",system-ui,sans-serif;letter-spacing:0}
+/* Trait entre deux étapes */
+.auto-bloc:has(>h2>.auto-mot)+.auto-bloc:has(>h2>.auto-mot)::before{content:"";position:absolute;left:32px;top:-17px;height:33px;border-left:2px dashed color-mix(in srgb,var(--marque) 55%,transparent)}
+.auto-bloc:has(>h2>.auto-mot) .vide{padding:4px 0 2px}
+
+.auto-rangee{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr) minmax(0,1.3fr) auto;gap:8px;align-items:center}
+.auto-action{border:1px solid var(--trait2);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px;background:var(--carte2)}
+.auto-action label{display:flex;flex-direction:column;gap:5px}
+.auto-action__t{display:flex;gap:10px;align-items:center}
+.auto-action__t>.mono:first-child{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;border:1px solid var(--trait-champ);color:var(--blanc);font-size:11px;letter-spacing:0}
+.auto-action__t select{flex:1;min-width:0}
+.auto-action .champ{background-color:var(--carte)}
+.auto-grille{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.auto-case{display:flex!important;flex-direction:row!important;align-items:flex-start;gap:10px;font-size:14px;line-height:1.45;cursor:pointer}
+.auto-case input{margin-top:2px;width:18px;height:18px;flex:none}
+.auto-variables{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--carte2);border:1px solid var(--trait);text-transform:none;letter-spacing:0;line-height:1.9;word-spacing:4px;overflow-wrap:anywhere}
+
+/* ---------- Sécurités intégrées : liste cochée ---------- */
+.auto-garanties{list-style:none;padding:0;margin:0;color:var(--sourd);font-size:14px;line-height:1.5;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:10px 24px}
+.auto-garanties li{position:relative;padding-left:28px}
+.auto-garanties li::before{content:"";position:absolute;left:0;top:2px;width:18px;height:18px;border-radius:50%;background:var(--marque-doux);border:1px solid color-mix(in srgb,var(--marque) 45%,transparent)}
+.auto-garanties li::after{content:"";position:absolute;left:6px;top:7px;width:6px;height:3.5px;border-left:1.6px solid var(--marque);border-bottom:1.6px solid var(--marque);transform:rotate(-45deg)}
+
+/* ---------- Test sur un contact ---------- */
+.auto-sim{margin-top:12px}
+.auto-sim:not(:empty){padding:12px 14px;border-radius:12px;border:1px solid var(--trait2);background:var(--carte2)}
+.auto-sim ul{list-style:none;padding:0;margin:4px 0 10px;display:flex;flex-direction:column;gap:6px}
+.auto-sim .mono{margin-top:6px}
+.auto-oui{color:var(--marque)}
+.auto-non{color:var(--rouge)}
+.auto-info{color:var(--sourd);font-size:13px}
+.auto-msg{flex:none}
+
+@media (max-width:900px),(pointer:coarse){
+  .interrupteur{min-width:48px;min-height:44px;margin-top:-10px}
+  .auto-case{min-height:44px;align-items:center}
+  .auto-case input{margin-top:0;width:22px;height:22px}
+}
+@media (max-width:560px){
+  .auto-regle{padding:14px 10px;margin:0 -10px}
+  .auto-rangee{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
+  .auto-rangee>:nth-child(3){grid-column:1/3;grid-row:2}
+  .auto-boutons{margin-left:0;width:100%}
+  .auto-boutons .btn{flex:1 1 auto}
+  .auto-bloc:has(>h2>.auto-mot){padding-left:18px;padding-top:56px}
+  .auto-mot::before{top:14px}
+  .auto-bloc:has(>h2>.auto-mot)+.auto-bloc:has(>h2>.auto-mot)::before{top:-17px;height:31px}
+}
+@media (prefers-reduced-motion:reduce){.auto-regle,.interrupteur i,.interrupteur i::after{transition:none}}

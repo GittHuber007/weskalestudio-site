@@ -1,0 +1,94 @@
+/* CRM Weskale · module « Boîte » (boite.css). Toutes les classes sont préfixées « bo- ».
+   Rien de style.css n'est redéfini : on réutilise .bloc, .btn, .tag, .champ, .mono, .vide, .tete. */
+
+.bo-page { min-width: 0 }
+.bo-tri { display: flex; align-items: center; gap: 8px }
+.bo-tri .champ { padding: 7px 10px }
+
+/* ---------- filtres (ils servent aussi de compteurs) ---------- */
+.bo-filtres { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px }
+.bo-filtre { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; text-align: left;
+  background: var(--carte); border: 1px solid var(--trait); border-radius: var(--r); padding: 12px 14px; cursor: pointer }
+.bo-filtre:hover { border-color: var(--trait2) }
+.bo-filtre b { font-size: 22px; font-weight: 800; letter-spacing: -.02em; line-height: 1 }
+.bo-filtre--on { background: var(--carte2); border-color: var(--marque) }
+.bo-filtre--on b { color: var(--marque) }
+
+/* ---------- deux volets : liste à gauche, fil à droite ---------- */
+.bo-grille { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 16px; align-items: start }
+.bo-liste { background: var(--carte); border: 1px solid var(--trait); border-radius: var(--r); padding: 6px;
+  max-height: calc(100vh - 260px); overflow-y: auto; display: flex; flex-direction: column; gap: 2px }
+.bo-liste > .vide { padding: 14px 10px }
+.bo-plus { margin: 8px 6px 6px; align-self: stretch }
+
+.bo-ligne { display: flex; flex-direction: column; gap: 5px; width: 100%; text-align: left; cursor: pointer;
+  background: transparent; border: 1px solid transparent; border-radius: 10px; padding: 10px 11px; color: inherit }
+.bo-ligne:hover { background: var(--carte2) }
+.bo-ligne--on { background: var(--carte2); border-color: var(--trait2) }
+.bo-ligne--nonlu { box-shadow: inset 2px 0 0 var(--marque) }
+.bo-ligne__h { display: flex; align-items: baseline; gap: 8px; justify-content: space-between }
+.bo-ligne__h b { font-weight: 600; font-size: var(--fs-petit); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.bo-ligne__q { flex: none }
+.bo-ligne__d { color: var(--sourd); font-size: var(--fs-meta); display: block; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
+.bo-ligne__t { display: flex; flex-wrap: wrap; gap: 5px }
+.bo-ligne__t .tag { padding: 2px 7px; font-size: 10.5px }
+.bo-tag--rep { border-color: #ff8a65; color: #ff8a65 }
+
+/* ---------- fil d'un contact ---------- */
+.bo-fil { background: var(--carte); border: 1px solid var(--trait); border-radius: var(--r); padding: 18px; min-width: 0 }
+.bo-fil--vide { display: grid; place-items: center; min-height: 220px }
+.bo-fil__tete { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  border-bottom: 1px solid var(--trait); padding-bottom: 14px; margin-bottom: 4px }
+.bo-fil__tete h2 { font-size: 19px; font-weight: 700; letter-spacing: -.01em }
+.bo-fil__tete p { margin-top: 6px }
+.bo-actif { border-color: #ff8a65; color: #ff8a65 }
+
+.bo-entrees { display: flex; flex-direction: column; max-height: calc(100vh - 360px); overflow-y: auto }
+.bo-jour { position: sticky; top: 0; background: var(--carte); padding: 14px 0 6px; z-index: 1 }
+.bo-entree { display: flex; gap: 12px; padding: 9px 0; border-top: 1px solid var(--trait) }
+.bo-entree__q { flex: none; width: 44px; padding-top: 2px }
+.bo-entree__c { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px; min-width: 0; flex: 1 }
+.bo-entree__c b { font-weight: 600; font-size: var(--fs-petit) }
+.bo-entree__t { flex: 1 0 100%; color: var(--sourd); font-size: var(--fs-meta); white-space: pre-wrap; overflow-wrap: anywhere }
+.bo-genre { padding: 2px 7px; font-size: 10.5px; flex: none }
+.bo-canal, .bo-sens { font-size: 10.5px }
+.bo-entree--message .bo-genre { border-color: var(--marque); color: var(--marque) }
+.bo-entree--appel .bo-genre { border-color: var(--trait-champ); color: var(--blanc) }
+.bo-entree--rdv .bo-genre { border-color: #ff8a65; color: #ff8a65 }
+.bo-entree--document .bo-genre { border-color: #7fb4ff; color: #7fb4ff }
+.bo-entree--entrant .bo-sens { color: var(--marque) }
+
+/* ---------- réponse rapide ---------- */
+.bo-rep { border: 1px solid var(--trait2); border-radius: 12px; padding: 12px; margin: 14px 0 4px; display: flex; flex-direction: column; gap: 10px }
+.bo-rep__chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+.bo-rep__texte { width: 100%; resize: vertical; white-space: pre-wrap }
+.bo-rep__actions { margin: 0 }
+.bo-rep__note { padding: 0 }
+
+/* ---------- réglages ---------- */
+.bo-reg { margin-top: 16px }
+.bo-reg__intro { padding: 0 0 12px }
+.bo-reg__intro code { font-family: "JetBrains Mono", monospace; font-size: 12px; color: var(--marque) }
+.bo-reg__grille { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px }
+.bo-reg__champ { display: flex; flex-direction: column; gap: 5px }
+.bo-reg__liste { display: flex; flex-direction: column; gap: 12px }
+.bo-reg__item { border: 1px solid var(--trait); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px }
+.bo-reg__ligne { display: flex; gap: 8px }
+.bo-reg__ligne .champ { flex: 1 }
+.bo-reg__item textarea.champ { width: 100%; resize: vertical }
+.bo-reg__actions { margin-top: 14px }
+.bo-vide .actions { margin-top: 8px }
+
+/* ---------- écrans étroits ---------- */
+@media (max-width: 1100px) {
+  .bo-grille { grid-template-columns: minmax(0, 1fr) }
+  .bo-liste { max-height: 46vh }
+  .bo-entrees { max-height: none }
+}
+@media (max-width: 760px) {
+  .bo-filtres { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .bo-reg__grille { grid-template-columns: minmax(0, 1fr) }
+  .bo-fil { padding: 14px }
+  .bo-entree__q { width: 38px }
+}

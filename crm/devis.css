@@ -1,0 +1,190 @@
+/* CRM Weskale · module « Devis et factures » (devis.css).
+   .dv-*  : interface (éditeur, fiche, réglages), aux couleurs du CRM.
+   .dvd-* : le document, repris du modèle Weskale (devis-modele.pdf, facture-modele.pdf, 01/11). */
+@font-face{font-family:"Instrument Serif";src:url(assets/InstrumentSerif.woff2) format("woff2");font-style:italic;font-weight:400;font-display:block}
+
+/* ---------- fiche contact ---------- */
+.dv-h2{flex-wrap:wrap;gap:8px}
+.dv-h2-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.dv-doc{flex-wrap:wrap;align-items:flex-start}
+.dv-doc .ligne__t small{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:2px}
+.dv-doc .ligne__t{flex:1 1 240px;min-width:0}
+.dv-doc .ligne__t b{white-space:normal}
+.dv-doc__actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;flex:0 1 auto;margin-left:auto}
+.dv-tag-annule{text-decoration:line-through;opacity:.75}
+.dv-alerte{background:var(--rouge-doux);border:1px solid rgba(255,107,94,.4);color:var(--blanc);border-radius:10px;padding:10px 12px;font-size:14px;margin:0 0 12px}
+.dv-alerte a{color:var(--marque);text-decoration:underline}
+.dv-info{border:1px solid var(--trait2);border-radius:10px;padding:10px 12px;font-size:14px;color:var(--sourd)}
+
+/* ---------- réglages ---------- */
+.dv-reg{margin-top:16px}
+.dv-reg__intro{padding:0 0 12px}
+.dv-reg__grille{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.dv-reg__actions{margin-top:14px}
+.dv-champ{display:flex;flex-direction:column;gap:5px;min-width:0}
+.dv-champ .mono{font-size:10.5px}
+.dv-champ .champ{width:100%}
+.dv-case{flex-direction:row;align-items:center;gap:8px;font-size:14px;align-self:end;min-height:44px}
+.dv-logo{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.dv-logo__apercu{display:grid;place-items:center;width:120px;height:52px;border-radius:10px;background:#000;border:1px solid var(--trait2);overflow:hidden}
+.dv-logo__apercu img{max-width:100%;max-height:100%;object-fit:contain}
+.dv-logo__apercu i{font-style:normal;font-size:12px;color:var(--sourd)}
+@media (max-width:700px){.dv-reg__grille{grid-template-columns:1fr}}
+
+/* ---------- éditeur plein écran ---------- */
+body.dv-ouvert{overflow:hidden}
+.dv{position:fixed;inset:0;z-index:25;background:var(--noir);color:var(--blanc);display:flex;flex-direction:column}
+.dv-barre{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;padding:12px 20px;border-bottom:1px solid var(--trait2);padding-top:max(12px,env(safe-area-inset-top))}
+.dv-barre__t{flex:1 1 220px;min-width:0}
+.dv-barre__t h2{font-size:18px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dv-barre__actions{display:flex;flex-wrap:wrap;gap:8px}
+.dv-onglets{display:none;gap:6px}
+.dv-onglets [aria-selected=true]{background:var(--marque);border-color:var(--marque);color:var(--marque-texte)}
+.dv-corps{flex:1;min-height:0;display:grid;grid-template-columns:minmax(340px,460px) minmax(0,1fr);position:relative}
+.dv-form{overflow-y:auto;overscroll-behavior:contain;padding:18px 20px 0;border-right:1px solid var(--trait);display:flex;flex-direction:column}
+.dv-fs{border:0;padding:0;margin:0;min-width:0;display:flex;flex-direction:column;gap:22px}
+.dv-fs[disabled] .champ{opacity:.75}
+.dv-section{display:flex;flex-direction:column;gap:10px}
+.dv-section>h3{font:500 11px "JetBrains Mono",monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--marque)}
+.dv-grille{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.dv-form textarea.champ{resize:vertical;min-height:64px;line-height:1.4}
+.dv-form .duo{display:grid;grid-template-columns:1fr 92px;gap:6px}
+.dv-form .dv-duo-btn{grid-template-columns:1fr auto}
+.dv-form [aria-invalid=true]{border-color:var(--rouge)!important;box-shadow:0 0 0 1px var(--rouge)!important}
+.dv-lignes{display:flex;flex-direction:column;gap:8px}
+.dv-ligne{display:grid;grid-template-columns:76px minmax(0,1fr) minmax(0,1fr) 44px;grid-template-areas:"lib lib lib lib" "det det det det" "q pu mt x";gap:6px 8px;align-items:end;padding:10px;border:1px solid var(--trait2);border-radius:12px;background:var(--carte)}
+.dv-l-lib{grid-area:lib;font-weight:600}
+.dv-l-det{grid-area:det;font-size:14px}
+.dv-l-q{grid-area:q}.dv-l-pu{grid-area:pu}
+.dv-l-q,.dv-l-pu{display:flex;flex-direction:column;gap:4px;min-width:0}
+.dv-l-q .mono,.dv-l-pu .mono{font-size:10px}
+.dv-l-mt{grid-area:mt;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;padding-bottom:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dv-l-suppr{grid-area:x;justify-self:end;align-self:end;width:36px;height:40px;border:1px solid var(--trait2);border-radius:8px;background:transparent;cursor:pointer;color:var(--sourd)}
+.dv-l-suppr:hover{color:var(--rouge);border-color:var(--rouge)}
+.dv-ajouts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dv-types{flex:1;min-width:160px}
+.dv-resume{position:sticky;bottom:0;margin:22px -20px 0;padding:12px 20px calc(12px + env(safe-area-inset-bottom));background:var(--carte2);border-top:1px solid var(--trait2);display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
+.dv-resume b{font-size:18px;margin-left:4px}
+.dv-err{flex:1 1 100%;color:var(--rouge);font-size:13px}
+.dv-apercu{overflow:auto;background:#1b1d1a;padding:24px}
+.dv-pages{display:flex;flex-direction:column;align-items:center;gap:20px}
+.dv-cadre{flex:none;width:calc(210mm * var(--k,1));height:calc(297mm * var(--k,1));overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.55);border-radius:2px}
+.dv-cadre>.dvd-feuille{transform:scale(var(--k,1));transform-origin:0 0}
+/* m4-6 : le seuil des onglets reste à 1000 px, et c'est voulu (mesuré le 08/12) : en
+   deux volets à 901 et 950 px, le corps du document tombe à 5,6 et 6,3 px à l'écran,
+   contre 11,3 px en onglets. Les onglets sont donc le bon mode jusqu'à 1000 px.
+   M4-2 : la barre tenait 4 rangées (171 px) sur téléphone et ne laissait que 622 px de
+   formulaire sur 844 : titre et état sur une seule ligne, une seule rangée de boutons. */
+@media (max-width:1000px){
+  .dv-onglets{display:flex;flex:0 0 auto}
+  .dv-barre{padding:8px 12px;gap:6px 8px}
+  .dv-barre__t{flex:1 1 100%;min-width:0;display:flex;align-items:baseline;gap:8px}
+  .dv-barre__t h2{order:1;font-size:16px;flex:0 1 auto}
+  .dv-barre__t p{order:2;flex:1 1 auto;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .dv-barre__actions{flex:1 1 auto;justify-content:flex-end;flex-wrap:nowrap;gap:6px;min-width:0}
+  .dv-barre .btn{padding:10px 9px;font-size:13px;white-space:nowrap;min-height:44px}
+  .dv-corps{grid-template-columns:minmax(0,1fr)}
+  .dv-form{border-right:0;padding:14px 12px 0}
+  .dv-resume{margin:18px -12px 0;padding-left:12px;padding-right:12px}
+  .dv[data-onglet=form] .dv-apercu{position:absolute;top:0;left:0;width:100%;visibility:hidden;pointer-events:none;height:100%}
+  .dv[data-onglet=apercu] .dv-form{display:none}
+  .dv-apercu{padding:12px}
+}
+/* Sous 420 px, les onglets prennent la place laissée sur leur rangée : seuls (libellés
+   actuels) ils forment un sélecteur en deux parts sur toute la largeur, et si les
+   libellés des actions sont raccourcis, ils restent sur la même rangée qu'elles. */
+@media (max-width:420px){.dv-grille{grid-template-columns:1fr}.dv-barre__actions .btn{padding:8px 10px}
+  .dv-onglets{flex:1 1 auto}.dv-onglets .btn{flex:1 1 0}}
+
+/* ---------- document (modèle Weskale) ---------- */
+.dvd-feuille{--noir:#000;--encre:#14160f;--gris:#5c6256;--trait:#dfe2d6;--papier:#fffff4;--vert:#c8f751;--bleu:#5fb0e8;--blanc:#fffff4;
+  width:210mm;height:297mm;position:relative;overflow:hidden;background:var(--papier);display:flex;flex-direction:column;
+  font-family:"Inter Tight",sans-serif;color:var(--encre);font-size:9.1pt;line-height:1.42;font-weight:400;letter-spacing:normal;text-align:left;
+  -webkit-font-smoothing:antialiased;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.dvd-feuille *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.dvd-feuille p,.dvd-feuille h1,.dvd-feuille h2,.dvd-feuille dl,.dvd-feuille dt,.dvd-feuille dd,.dvd-feuille table{margin:0}
+.dvd-lab{font-family:"JetBrains Mono",monospace;font-size:6.7pt;letter-spacing:.09em;text-transform:uppercase;color:var(--gris);font-weight:500}
+.dvd-tete{position:relative;height:67mm;flex:none;background:var(--noir);color:var(--blanc);padding:11mm 14mm 9mm;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+.dvd-ruban{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:62% 50%}
+.dvd-tete::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.82) 0%,rgba(0,0,0,.5) 38%,rgba(0,0,0,0) 62%)}
+.dvd-tete>div{position:relative;z-index:1}
+.dvd-haut{display:flex;justify-content:space-between;align-items:flex-start;gap:8mm}
+.dvd-marque{display:flex;align-items:center;gap:3mm;font-weight:600;font-size:11pt;letter-spacing:-.01em;min-width:0}
+.dvd-marque img{width:21mm;max-height:12mm;height:auto;object-fit:contain;object-position:left center;display:block}
+.dvd-ref{text-align:right;font-family:"JetBrains Mono",monospace;font-size:7.4pt;line-height:1.65;color:var(--blanc);flex:none}
+.dvd-ref b{color:var(--vert);font-weight:500}
+.dvd-tete h1{font-weight:600;font-size:43pt;line-height:.98;letter-spacing:-.035em;color:var(--blanc);overflow-wrap:anywhere}
+.dvd-tete h1.dvd-long{font-size:34pt}
+.dvd-tete h1.dvd-tres-long{font-size:25pt;line-height:1.02}
+.dvd-tete h1 em{font-family:"Instrument Serif",serif;font-weight:400;font-style:italic;letter-spacing:-.01em;color:var(--vert)}
+.dvd-tete--suite{height:40mm;padding:9mm 14mm 7mm}
+.dvd-tete--suite h1{font-size:30pt}
+.dvd-corps{flex:1;padding:6.4mm 14mm 3mm;display:flex;flex-direction:column;gap:4.4mm;min-height:0}
+.dvd-parties{display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:7mm}
+.dvd-parties .dvd-lab{margin-bottom:1.2mm}
+.dvd-parties strong{font-weight:600}
+.dvd-parties p{font-size:8.5pt;line-height:1.4;overflow-wrap:anywhere}
+.dvd-lignes{width:100%;border-collapse:collapse}
+.dvd-lignes th{text-align:left;padding:0 0 2mm;border-bottom:.25mm solid var(--encre);font-weight:500}
+.dvd-lignes td{padding:3mm 0;border-bottom:.25mm solid var(--trait);font-size:10.5pt;font-weight:500;vertical-align:baseline;overflow-wrap:anywhere}
+.dvd-lignes td.dvd-s{font-weight:400;color:var(--gris);font-size:8.8pt;padding-right:5mm;line-height:1.35}
+.dvd-lignes td:first-child{padding-right:5mm}
+.dvd-lignes th:last-child,.dvd-lignes td:last-child{text-align:right;white-space:nowrap}
+.dvd-lignes .dvd-c{text-align:right;padding-right:6mm;white-space:nowrap;font-size:9.1pt;font-weight:400}
+.dvd-lignes th.dvd-c{font-size:6.7pt}
+.dvd-vide{color:#8b907f;font-weight:400}
+.dvd-provisoire{opacity:.7}
+.dvd-feuille .dvd-totaux{margin:-1.4mm 0 0 auto;width:78mm}
+.dvd-totaux div{display:flex;justify-content:space-between;gap:4mm;padding:.9mm 0;font-size:9.1pt}
+.dvd-totaux dd{white-space:nowrap}
+.dvd-totaux .dvd-t{border-top:.25mm solid var(--encre);margin-top:.8mm;padding-top:1.8mm;font-weight:600;font-size:10.5pt}
+.dvd-prix{display:grid;grid-template-columns:1fr 1fr;gap:3.5mm}
+.dvd-carte{border-radius:3.4mm;padding:5mm 5.6mm 4.8mm;display:flex;flex-direction:column;justify-content:space-between;min-height:33mm;min-width:0}
+.dvd-n{background:var(--noir);color:var(--blanc)}
+.dvd-n .dvd-lab{color:#b9bfb2}
+.dvd-v{background:var(--vert);color:var(--encre)}
+.dvd-v .dvd-lab{color:#3e4426}
+.dvd-mt{font-weight:600;font-size:31pt;letter-spacing:-.03em;word-spacing:.09em;line-height:1;white-space:nowrap}
+.dvd-mt small{font-family:"Instrument Serif",serif;font-style:italic;font-weight:400;font-size:15pt;letter-spacing:0;word-spacing:0;margin-left:1mm;text-transform:none}
+.dvd-mt.dvd-moyen{font-size:22pt;letter-spacing:-.02em;word-spacing:0;white-space:normal;line-height:1.08}
+.dvd-d{font-weight:500;font-size:9.1pt;margin-top:.6mm}
+.dvd-final{font-size:8.2pt;color:var(--gris);margin-top:-2.6mm}
+.dvd-lab--frise{margin-bottom:1.4mm}
+.dvd-frise{display:grid;grid-template-columns:repeat(3,1fr);position:relative;padding-top:3.2mm}
+.dvd-frise::before{content:"";position:absolute;top:3.2mm;left:0;right:0;height:.5mm;border-radius:1mm;background:linear-gradient(90deg,var(--bleu),var(--vert))}
+.dvd-et{position:relative;padding-top:3.4mm;padding-right:5mm;min-width:0}
+.dvd-et::before{content:"";position:absolute;top:-.85mm;left:0;width:2.2mm;height:2.2mm;border-radius:50%;background:var(--noir)}
+.dvd-et.dvd-on::before{background:var(--vert);box-shadow:0 0 0 .45mm var(--noir)}
+.dvd-et b{display:block;font-weight:600;font-size:12.5pt;letter-spacing:-.02em;line-height:1.15}
+.dvd-et span{font-size:8.5pt;color:var(--gris);display:block;margin-top:.5mm;line-height:1.32;overflow-wrap:anywhere}
+.dvd-et em{font-family:"JetBrains Mono",monospace;font-style:normal;font-size:6.7pt;letter-spacing:.09em;text-transform:uppercase;color:var(--encre);display:block;margin-top:1mm}
+.dvd-clauses{display:grid;grid-template-columns:repeat(3,1fr);column-gap:7mm;border-top:.25mm solid var(--trait);padding-top:4mm}
+.dvd-col{display:flex;flex-direction:column;gap:3.2mm;min-width:0}
+.dvd-clauses--suite{border-top:0;padding-top:0}
+.dvd-clauses h2,.dvd-notes h2,.dvd-infos h2{font-size:9.4pt;font-weight:600;letter-spacing:-.005em;margin:0 0 .8mm;color:var(--encre)}
+.dvd-clauses p,.dvd-notes p,.dvd-infos p{font-size:8.5pt;line-height:1.4;color:#2c2f26;overflow-wrap:anywhere}
+.dvd-notes{max-width:150mm}
+.dvd-mentions{font-size:7.4pt;line-height:1.4;color:var(--gris)}
+.dvd-accord{margin-top:auto;display:grid;grid-template-columns:.8fr 1fr 1.25fr;gap:6mm;background:#f3f4e4;border-radius:3.4mm;padding:3.6mm 5.4mm 3.8mm}
+.dvd-accord>div{display:flex;flex-direction:column;justify-content:space-between;min-height:12mm}
+.dvd-accord .dvd-t{font-weight:600;font-size:10.5pt;letter-spacing:-.01em;grid-column:1/-1;min-height:0}
+.dvd-infos{margin-top:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:6mm;border-top:.25mm solid var(--trait);padding-top:3.6mm}
+.dvd-infos--1{grid-template-columns:minmax(0,1fr)}
+.dvd-infos--2{grid-template-columns:1fr 1.4fr}
+.dvd-pied{flex:none;display:flex;justify-content:space-between;gap:4mm;padding:3.4mm 14mm 5.4mm;font-family:"JetBrains Mono",monospace;font-size:6.6pt;color:var(--gris)}
+.dvd-num:empty{display:none}
+
+/* ---------- impression : seulement le document, en A4 ---------- */
+@media print{
+  @page{size:A4;margin:0}
+  html,body{height:auto!important;background:#fffff4!important;overflow:visible!important}
+  body.dv-ouvert>:not(.dv){display:none!important}
+  body.dv-ouvert .dv{position:static;display:block;background:none;inset:auto}
+  body.dv-ouvert .dv-barre,body.dv-ouvert .dv-form{display:none!important}
+  body.dv-ouvert .dv-corps{display:block}
+  body.dv-ouvert .dv-apercu{position:static!important;visibility:visible!important;overflow:visible;padding:0;background:none;height:auto;width:auto}
+  body.dv-ouvert .dv-pages{display:block}
+  body.dv-ouvert .dv-cadre{width:210mm;height:297mm;box-shadow:none;border-radius:0;margin:0}
+  body.dv-ouvert .dv-cadre+.dv-cadre{break-before:page}
+  body.dv-ouvert .dv-cadre>.dvd-feuille{transform:none}
+}

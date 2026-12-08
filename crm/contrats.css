@@ -1,0 +1,149 @@
+/* CRM Weskale · module « Contrats et signature » (contrats.css).
+   .ct-*  : interface (éditeur, fiche, réglages), aux couleurs du CRM.
+   .ctd-* : le contrat lui-même, en A4, dans le même langage que les devis.
+   Rien de style.css n'est redéfini : toutes les règles portent sur les classes du module. */
+@font-face{font-family:"Contrat Signature";src:url(assets/InstrumentSerif.woff2) format("woff2");font-style:italic;font-weight:400;font-display:block}
+
+/* ---------- fiche contact ---------- */
+.ct-bloc{margin-top:16px}
+.ct-h2{flex-wrap:wrap;gap:8px}
+.ct-h2-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;margin-left:auto}
+.ct-choix{padding:6px 10px;font-size:13px;border-radius:8px;max-width:220px}
+.ct-ligne{flex-wrap:wrap;align-items:flex-start}
+.ct-ligne .ligne__t{flex:1 1 240px;min-width:0}
+.ct-ligne .ligne__t b{white-space:normal}
+.ct-ligne .ligne__t small{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:2px}
+.ct-ligne__actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;flex:0 1 auto;margin-left:auto}
+.ct-tag-refuse{text-decoration:line-through;opacity:.75}
+.ct-emp-court{font-family:"JetBrains Mono",monospace;font-size:10.5px;color:var(--sourd)}
+.ct-alerte{background:var(--rouge-doux);border:1px solid rgba(255,107,94,.4);color:var(--blanc);border-radius:10px;padding:10px 12px;font-size:14px;margin:0 0 12px}
+.ct-alerte a{color:var(--marque);text-decoration:underline}
+.ct-info{border:1px solid var(--trait2);border-radius:10px;padding:10px 12px;font-size:14px;color:var(--sourd)}
+.ct-info--ok{border-color:var(--marque);color:var(--blanc)}
+
+/* ---------- réglages ---------- */
+.ct-reg{margin-top:16px}
+.ct-reg__intro{padding:0 0 12px}
+.ct-reg__modeles{display:flex;flex-direction:column;gap:10px}
+.ct-mod{border:1px solid var(--trait2);border-radius:12px;padding:10px;background:var(--carte);display:flex;flex-direction:column;gap:8px}
+.ct-mod__t{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ct-mod__t .champ{flex:1;min-width:160px;font-weight:600}
+.ct-mod__corps{width:100%;resize:vertical;min-height:200px;line-height:1.45;font-size:13.5px}
+.ct-mod__n{padding:0;font-size:12px}
+.ct-reg__ajout{margin-top:12px}
+.ct-reg__grille{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;margin-top:16px}
+.ct-reg__actions{margin-top:14px}
+.ct-champ{display:flex;flex-direction:column;gap:5px;min-width:0}
+.ct-champ .mono{font-size:10.5px}
+.ct-champ .champ{width:100%}
+.ct-champ textarea.champ{resize:vertical;min-height:64px;line-height:1.4}
+@media (max-width:700px){.ct-reg__grille{grid-template-columns:1fr}}
+
+/* ---------- éditeur plein écran ---------- */
+body.ct-ouvert{overflow:hidden}
+.ct{position:fixed;inset:0;z-index:26;background:var(--noir);color:var(--blanc);display:flex;flex-direction:column}
+.ct-barre{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;padding:12px 20px;border-bottom:1px solid var(--trait2);padding-top:max(12px,env(safe-area-inset-top))}
+.ct-barre__t{flex:1 1 220px;min-width:0}
+.ct-barre__t h2{font-size:18px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ct-barre__actions{display:flex;flex-wrap:wrap;gap:8px}
+.ct-onglets{display:none;gap:6px}
+.ct-onglets [aria-selected=true]{background:var(--marque);border-color:var(--marque);color:var(--marque-texte)}
+.ct-corps{flex:1;min-height:0;display:grid;grid-template-columns:minmax(340px,460px) minmax(0,1fr);position:relative}
+.ct-form{overflow-y:auto;overscroll-behavior:contain;padding:18px 20px 0;border-right:1px solid var(--trait);display:flex;flex-direction:column}
+.ct-fs{border:0;padding:0;margin:0;min-width:0;display:flex;flex-direction:column;gap:22px}
+.ct-fs[disabled] .champ{opacity:.75}
+.ct-section{display:flex;flex-direction:column;gap:10px}
+.ct-section>h3{font:500 11px "JetBrains Mono",monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--marque)}
+.ct-grille{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ct-corps textarea.champ{resize:vertical;line-height:1.45}
+.ct-form .ct-texte{min-height:280px;font-size:13.5px}
+.ct-vars{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ct-var{border:1px solid var(--trait2);border-radius:7px;background:transparent;cursor:pointer;color:var(--sourd);font-family:"JetBrains Mono",monospace;font-size:10.5px;padding:3px 7px}
+.ct-var:hover{color:var(--marque);border-color:var(--marque)}
+.ct-modes{display:flex;flex-wrap:wrap;gap:14px;font-size:14px}
+.ct-modes label{display:flex;align-items:center;gap:7px}
+.ct-dessin{display:flex;flex-direction:column;gap:8px}
+.ct-canvas{width:100%;height:180px;background:#fffff4;border:1px dashed var(--trait-champ);border-radius:12px;touch-action:none;cursor:crosshair;display:block}
+.ct-dessin__a{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.ct-dessin__a .vide{padding:0;font-size:12.5px}
+.ct-apercu-sig{display:flex;flex-direction:column;gap:4px}
+.ct-manuscrit{font-family:"Contrat Signature","Instrument Serif",serif;font-style:italic;font-size:30px;line-height:1.2;min-height:40px;color:var(--blanc);overflow-wrap:anywhere}
+.ct-note{padding:0;font-size:12.5px}
+.ct-resume{position:sticky;bottom:0;margin:22px -20px 0;padding:12px 20px calc(12px + env(safe-area-inset-bottom));background:var(--carte2);border-top:1px solid var(--trait2);display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
+.ct-err{flex:1 1 100%;color:var(--rouge);font-size:13px}
+.ct-apercu{overflow:auto;background:#1b1d1a;padding:24px}
+.ct-pages{display:flex;flex-direction:column;align-items:center;gap:20px}
+.ct-cadre{flex:none;width:calc(210mm * var(--k,1));height:calc(297mm * var(--k,1));overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.55);border-radius:2px}
+.ct-cadre>.ctd-feuille{transform:scale(var(--k,1));transform-origin:0 0}
+@media (max-width:1000px){
+  .ct-onglets{display:flex}
+  .ct-barre{padding:10px 12px}
+  .ct-barre__t{flex-basis:100%}
+  .ct-corps{grid-template-columns:minmax(0,1fr)}
+  .ct-form{border-right:0;padding:14px 12px 0}
+  .ct-resume{margin:18px -12px 0;padding-left:12px;padding-right:12px}
+  .ct[data-onglet=form] .ct-apercu{position:absolute;top:0;left:0;width:100%;height:100%;visibility:hidden;pointer-events:none}
+  .ct[data-onglet=apercu] .ct-form{display:none}
+  .ct-apercu{padding:12px}
+}
+@media (max-width:420px){.ct-grille{grid-template-columns:1fr}.ct-barre__actions .btn{padding:8px 10px}}
+
+/* ---------- le contrat (A4, langage des documents Weskale) ---------- */
+.ctd-feuille{--noir:#000;--encre:#14160f;--gris:#5c6256;--trait:#dfe2d6;--papier:#fffff4;--vert:#c8f751;--blanc:#fffff4;
+  width:210mm;height:297mm;position:relative;overflow:hidden;background:var(--papier);display:flex;flex-direction:column;
+  font-family:"Inter Tight",sans-serif;color:var(--encre);font-size:9.1pt;line-height:1.46;font-weight:400;letter-spacing:normal;text-align:left;
+  -webkit-font-smoothing:antialiased;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.ctd-feuille *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.ctd-feuille p,.ctd-feuille h1,.ctd-feuille h2{margin:0}
+.ctd-lab{font-family:"JetBrains Mono",monospace;font-size:6.7pt;letter-spacing:.09em;text-transform:uppercase;color:var(--gris);font-weight:500}
+.ctd-tete{position:relative;height:58mm;flex:none;background:var(--noir);color:var(--blanc);padding:11mm 14mm 9mm;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+.ctd-ruban{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:62% 50%}
+.ctd-tete::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.82) 0%,rgba(0,0,0,.5) 38%,rgba(0,0,0,0) 62%)}
+.ctd-tete>div{position:relative;z-index:1}
+.ctd-haut{display:flex;justify-content:space-between;align-items:flex-start;gap:8mm}
+.ctd-marque{display:flex;align-items:center;gap:3mm;font-weight:600;font-size:11pt;letter-spacing:-.01em;min-width:0}
+.ctd-marque img{width:21mm;max-height:12mm;height:auto;object-fit:contain;object-position:left center;display:block}
+.ctd-ref{text-align:right;font-family:"JetBrains Mono",monospace;font-size:7.4pt;line-height:1.65;color:var(--blanc);flex:none}
+.ctd-ref b{color:var(--vert);font-weight:500}
+.ctd-tete h1{font-weight:600;font-size:36pt;line-height:1;letter-spacing:-.035em;color:var(--blanc);overflow-wrap:anywhere}
+.ctd-tete h1.ctd-long{font-size:28pt}
+.ctd-tete h1.ctd-tres-long{font-size:21pt;line-height:1.05}
+.ctd-tete h1 em{font-family:"Contrat Signature","Instrument Serif",serif;font-weight:400;font-style:italic;letter-spacing:-.01em;color:var(--vert)}
+.ctd-tete--suite{height:34mm;padding:9mm 14mm 7mm}
+.ctd-tete--suite h1{font-size:24pt}
+.ctd-corps{flex:1;padding:6.4mm 14mm 3mm;display:flex;flex-direction:column;gap:2.6mm;min-height:0}
+.ctd-parties{display:grid;grid-template-columns:1fr 1fr;gap:7mm;padding-bottom:1.4mm}
+.ctd-parties .ctd-lab{margin-bottom:1.2mm}
+.ctd-parties strong{font-weight:600}
+.ctd-parties p{font-size:8.5pt;line-height:1.4;overflow-wrap:anywhere}
+.ctd-h2{font-size:9.8pt;font-weight:600;letter-spacing:-.005em;color:var(--encre);margin-top:1.8mm}
+.ctd-p{font-size:8.7pt;line-height:1.5;color:#22251c;overflow-wrap:anywhere;text-align:justify;hyphens:auto}
+.ctd-mentions{font-size:7.4pt;line-height:1.4;color:var(--gris);margin-top:2mm}
+.ctd-sign{margin-top:auto;display:grid;grid-template-columns:1fr 1fr;gap:4mm 6mm;background:#f3f4e4;border-radius:3.4mm;padding:4.2mm 5.4mm 4.4mm}
+.ctd-sign__t{grid-column:1/-1;font-weight:600;font-size:10.5pt;letter-spacing:-.01em}
+.ctd-sign--ok .ctd-sign__t{color:#3e4426}
+.ctd-sign__c{display:flex;flex-direction:column;gap:1mm;min-width:0}
+.ctd-sig-vide{height:11mm;border-bottom:.25mm solid var(--gris)}
+.ctd-sig-img{height:16mm;max-width:100%;object-fit:contain;object-position:left bottom;display:block}
+.ctd-sig-nom{font-family:"Contrat Signature","Instrument Serif",serif;font-style:italic;font-size:22pt;line-height:1.1;height:16mm;display:flex;align-items:flex-end;overflow-wrap:anywhere;color:var(--encre)}
+.ctd-sig-n{font-weight:600;font-size:9.1pt;overflow-wrap:anywhere}
+.ctd-sig-d{font-size:7.8pt;color:var(--gris)}
+.ctd-emp{grid-column:1/-1;border-top:.25mm solid var(--trait);padding-top:2mm;display:flex;flex-direction:column;gap:.6mm}
+.ctd-emp code{font-family:"JetBrains Mono",monospace;font-size:6.6pt;letter-spacing:.02em;color:var(--encre);overflow-wrap:anywhere;line-height:1.35}
+.ctd-pied{flex:none;display:flex;justify-content:space-between;gap:4mm;padding:3.4mm 14mm 5.4mm;font-family:"JetBrains Mono",monospace;font-size:6.6pt;color:var(--gris)}
+.ctd-num:empty{display:none}
+
+/* ---------- impression : seulement le contrat, en A4 ---------- */
+@media print{
+  @page{size:A4;margin:0}
+  body.ct-ouvert>:not(.ct){display:none!important}
+  body.ct-ouvert{height:auto!important;background:#fffff4!important;overflow:visible!important}
+  body.ct-ouvert .ct{position:static;display:block;background:none;inset:auto}
+  body.ct-ouvert .ct-barre,body.ct-ouvert .ct-form{display:none!important}
+  body.ct-ouvert .ct-corps{display:block}
+  body.ct-ouvert .ct-apercu{position:static!important;visibility:visible!important;overflow:visible;padding:0;background:none;height:auto;width:auto}
+  body.ct-ouvert .ct-pages{display:block}
+  body.ct-ouvert .ct-cadre{width:210mm;height:297mm;box-shadow:none;border-radius:0;margin:0}
+  body.ct-ouvert .ct-cadre+.ct-cadre{break-before:page}
+  body.ct-ouvert .ct-cadre>.ctd-feuille{transform:none}
+}

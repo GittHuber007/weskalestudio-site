@@ -4,33 +4,61 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="assets/icone-192.png">
 <meta name="robots" content="noindex, nofollow">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/; connect-src 'self' https://qlwubgdhimtvtelkxgzc.supabase.co; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>CRM · Weskale Studio</title>
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="automatisations.css?v=1">
+<link rel="stylesheet" href="devis.css?v=2">
+<link rel="stylesheet" href="contrats.css?v=1">
+<link rel="stylesheet" href="catalogue.css?v=1">
+<link rel="stylesheet" href="rdv-plus.css?v=1">
+<link rel="stylesheet" href="notifs.css?v=1">
+<link rel="stylesheet" href="boite.css?v=1">
+<link rel="stylesheet" href="equipe.css?v=1">
 </head>
 <body>
+<!-- Icônes de la navigation : tracés dans le style Lucide (lucide.dev, licence ISC, © Lucide Contributors). Aucune dépendance externe. -->
+<svg class="ico-sprite" aria-hidden="true" focusable="false" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden">
+  <symbol id="i-tableau" viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1.5"/><rect width="7" height="5" x="14" y="3" rx="1.5"/><rect width="7" height="9" x="14" y="12" rx="1.5"/><rect width="7" height="5" x="3" y="16" rx="1.5"/></symbol>
+  <symbol id="i-pipeline" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 7v7"/><path d="M12 7v4"/><path d="M16 7v9"/></symbol>
+  <symbol id="i-contacts" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-taches" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-chercher" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-prospection" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></symbol>
+  <symbol id="i-devis" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></symbol>
+  <symbol id="i-agenda" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></symbol>
+  <symbol id="i-appels" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></symbol>
+  <symbol id="i-suivi" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-automatisations" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+  <symbol id="i-analytics" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17v-4"/><path d="M13 17V8"/><path d="M18 17v-7"/></symbol>
+  <symbol id="i-reglages" viewBox="0 0 24 24"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></symbol>
+</svg>
 <div class="app">
   <aside class="nav">
     <a class="nav__logo" href="#/tableau"><img src="assets/logo-w-96.png" width="44" height="20" alt=""><span>Weskale<small>CRM</small></span></a>
-    <button class="nav__cherche" data-chercher><span>⌕ Rechercher</span><kbd>⌘K</kbd></button>
+    <button class="nav__cherche" data-chercher><span><i aria-hidden="true"><svg class="ico" focusable="false"><use href="#i-chercher"/></svg></i>Rechercher</span><kbd>⌘K</kbd></button>
     <nav class="nav__liens" aria-label="Navigation principale">
-      <a href="#/tableau" data-r="tableau"><i aria-hidden="true">◧</i><span>Tableau</span></a>
-      <a href="#/pipeline" data-r="pipeline"><i aria-hidden="true">▥</i><span>Pipeline</span></a>
-      <a href="#/contacts" data-r="contacts"><i aria-hidden="true">◉</i><span>Contacts</span></a>
-      <a href="#/taches" data-r="taches"><i aria-hidden="true">✓</i><span>Tâches</span><b class="pastille" id="nbTaches"></b></a>
+      <a href="#/tableau" data-r="tableau"><i aria-hidden="true"><svg class="ico" focusable="false"><use href="#i-tableau"/></svg></i><span>Tableau</span></a>
+      <a href="#/pipeline" data-r="pipeline"><i aria-hidden="true"><svg class="ico" focusable="false"><use href="#i-pipeline"/></svg></i><span>Pipeline</span></a>
+      <a href="#/contacts" data-r="contacts"><i aria-hidden="true"><svg class="ico" focusable="false"><use href="#i-contacts"/></svg></i><span>Contacts</span></a>
+      <a href="#/taches" data-r="taches"><i aria-hidden="true"><svg class="ico" focusable="false"><use href="#i-taches"/></svg></i><span>Tâches</span><b class="pastille" id="nbTaches"></b></a>
       <input type="checkbox" class="nav__plus-case" id="navPlus" aria-controls="navPlusPanneau">
-      <label class="nav__plus" for="navPlus"><i aria-hidden="true">⋯</i><span>Plus</span></label>
+      <label class="nav__plus" for="navPlus"><i aria-hidden="true"><svg class="ico" focusable="false"><use href="#i-plus"/></svg></i><span>Plus</span></label>
       <div class="nav__plus-panneau" id="navPlusPanneau">
-        <button class="nav__plus-cherche" data-chercher><i aria-hidden="true">⌕</i><span>Rechercher un contact</span></button>
-        <a href="#/prospection" data-r="prospection"><i aria-hidden="true">➚</i><span>À contacter</span></a>
-        <a href="#/devis" data-r="devis"><i aria-hidden="true">€</i><span>Devis</span></a>
-        <a href="#/agenda" data-r="agenda"><i aria-hidden="true">▦</i><span>Agenda</span></a>
-        <a href="#/appels" data-r="appels"><i aria-hidden="true">☎</i><span>Appels</span></a>
-        <a href="#/suivi" data-r="suivi"><i aria-hidden="true">↻</i><span>Suivi</span></a>
-        <a href="#/analytics" data-r="analytics"><i aria-hidden="true">▲</i><span>Analytics</span></a>
-        <a href="#/reglages" data-r="reglages"><i aria-hidden="true">⚙</i><span>Réglages</span></a>
+        <button class="nav__plus-cherche" data-chercher><i aria-hidden="true"><svg class="ico" focusable="false"><use href="#i-chercher"/></svg></i><span>Rechercher un contact</span></button>
+        <a href="#/prospection" data-r="prospection"><i aria-hidden="true"><svg class="ico" focusable="false"><use href="#i-prospection"/></svg></i><span>À contacter</span></a>
+        <a href="#/devis" data-r="devis"><i aria-hidden="true"><svg class="ico" focusable="false"><use href="#i-devis"/></svg></i><span>Devis</span></a>
+        <a href="#/agenda" data-r="agenda"><i aria-hidden="true"><svg class="ico" focusable="false"><use href="#i-agenda"/></svg></i><span>Agenda</span></a>
+        <a href="#/appels" data-r="appels"><i aria-hidden="true"><svg class="ico" focusable="false"><use href="#i-appels"/></svg></i><span>Appels</span></a>
+        <a href="#/suivi" data-r="suivi"><i aria-hidden="true"><svg class="ico" focusable="false"><use href="#i-suivi"/></svg></i><span>Suivi</span></a>
+        <a href="#/automatisations" data-r="automatisations"><i aria-hidden="true"><svg class="ico" focusable="false"><use href="#i-automatisations"/></svg></i><span>Automatisations</span></a>
+        <a href="#/analytics" data-r="analytics"><i aria-hidden="true"><svg class="ico" focusable="false"><use href="#i-analytics"/></svg></i><span>Analytics</span></a>
+        <a href="#/reglages" data-r="reglages"><i aria-hidden="true"><svg class="ico" focusable="false"><use href="#i-reglages"/></svg></i><span>Réglages</span></a>
         <div class="nav__compte" hidden><b></b><small class="mono">Connecté</small><button data-deco>Se déconnecter</button></div>
       </div>
     </nav>
@@ -41,7 +69,16 @@
 <div class="voile" id="voile" hidden><div class="modale" id="modale" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
-<script src="compte.js?v=4"></script>
-<script src="app.js?v=22"></script>
+<script src="compte.js?v=5"></script>
+<script src="app.js?v=29"></script>
+<script src="automatisations.js?v=1"></script>
+<script src="devis.js?v=3"></script>
+<script src="contrats.js?v=1"></script>
+<script src="catalogue.js?v=1"></script>
+<script src="rdv-plus.js?v=1"></script>
+<script src="notifs.js?v=1"></script>
+<script src="boite.js?v=1"></script>
+<script src="entrees.js?v=2"></script>
+<script src="equipe.js?v=1"></script>
 </body>
 </html>

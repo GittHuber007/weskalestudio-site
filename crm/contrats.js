@@ -1,0 +1,760 @@
+/* CRM Weskale · module « Contrats et signature » (contrats.js, chargé après app.js).
+   Utilise les globales d'app.js : D, esc, uid, sauver, journal, route, toast, contact, fmtMontant, fmtDate, CRM.
+   Données du module, et elles seules :
+     D.reglages.contrats = { modeles: [{ id, nom, corps }], mentions, lieu }
+     c.contrats = [{ id, num, titre, corps, statut, cree, envoye, signe, signataire, signatureImg, empreinte }]
+     D.compteurs.contrat = dernier numéro attribué (AAAA-NNNN)
+   Ne touche ni c.documents, ni D.compteurs.devis, ni D.compteurs.facture (à devis.js).
+   Aucun envoi : « Marquer envoyé » ne change que le statut. Après signature, le contrat est en lecture seule. */
+(function () {
+  'use strict';
+  if (!window.CRM) return;
+
+  const STATUTS = ['brouillon', 'envoye', 'signe', 'refuse'];
+  const NOM_STATUT = { brouillon: 'Brouillon', envoye: 'Envoyé', signe: 'Signé', refuse: 'Refusé' };
+  const NUM = /^(\d{4})-(\d{4,6})$/;
+  const PNG_DATA = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/;
+  const LOGO_DATA = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/;
+  const LOGO_DEFAUT = 'assets/logo-doc.png';
+  const RUBAN = 'assets/ruban-doc.jpg';
+  const MAX_MODELES = 10;
+  const MAX_CORPS = 20000;
+  const MAX_SIG = 300 * 1024;
+  const MAX_CONTRATS = 100;          /* par contact */
+  const VARS = ['client', 'entreprise', 'email', 'telephone', 'ville', 'pays', 'valeur', 'date', 'prestataire', 'lieu'];
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+
+  /* ---------- modèles livrés : textes de départ, sans conseil juridique ---------- */
+  const PARTIES = 'Entre {{prestataire}}, désigné « le prestataire »,\net {{entreprise}}, représentée par {{client}}, désignée « le client ».';
+  const FAIT_A = 'Fait à {{lieu}}, le {{date}}.';
+  const MODELES_DEFAUT = [
+    { id: 'm-prestation', nom: 'Prestation de service', corps: [PARTIES,
+      '1. Objet\nLe prestataire réalise pour le client la prestation décrite dans le devis accepté par le client. Toute demande en dehors de ce périmètre fait l’objet d’un devis distinct.',
+      '2. Montant\nLe montant convenu est de {{valeur}}, remises déjà appliquées. Il ne comprend ni les abonnements ni les licences souscrits au nom du client.',
+      '3. Délais\nLe calendrier est arrêté ensemble au démarrage, une fois reçus l’acompte et les éléments nécessaires au travail : textes, images, accès. Un retard dans la remise de ces éléments décale le calendrier d’autant.',
+      '4. Validation\nLe prestataire présente le travail avant sa mise en service. Deux séries de retouches sont comprises. Sans retour du client sous dix jours ouvrés, l’étape présentée est considérée comme validée.',
+      '5. Propriété\nLes livrables deviennent la propriété du client au paiement complet. Le prestataire peut citer la prestation et en montrer des images à titre de référence, sauf refus écrit du client.',
+      '6. Confidentialité\nChaque partie garde confidentiels les documents et informations de l’autre dont elle a connaissance à l’occasion du contrat.',
+      '7. Fin du contrat\nChaque partie peut mettre fin au contrat par écrit. Les prestations déjà réalisées restent dues. L’acompte reste acquis au prorata du travail effectué.',
+      '8. Désaccord\nLes parties cherchent d’abord un accord amiable. À défaut, elles conviennent du droit applicable et de la juridiction compétente : à compléter.',
+      FAIT_A].join('\n\n') },
+    { id: 'm-acompte', nom: 'Acompte et échéancier', corps: [PARTIES,
+      '1. Objet\nLe présent accord fixe les modalités de paiement de la prestation décrite dans le devis accepté par le client.',
+      '2. Montant\nLe montant total convenu est de {{valeur}}.',
+      '3. Acompte\nUn acompte est versé à la signature. Les travaux démarrent à sa réception.',
+      '4. Échéancier\nLe solde est réglé aux échéances suivantes :\n— à la validation de la maquette : à compléter\n— à la mise en service : à compléter\n— à la livraison finale : à compléter',
+      '5. Moyen de paiement\nChaque paiement se fait par le lien de paiement sécurisé envoyé par le prestataire. La facture correspondante est émise à chaque échéance.',
+      '6. Retard de paiement\nUn paiement non reçu à l’échéance suspend les travaux jusqu’à sa réception. Le calendrier est décalé du même nombre de jours.',
+      '7. Annulation\nEn cas d’annulation par le client, les prestations déjà réalisées restent dues et l’acompte reste acquis au prorata du travail effectué.',
+      '8. Coordonnées du client\n{{client}} — {{email}} — {{telephone}}\n{{ville}}, {{pays}}',
+      FAIT_A].join('\n\n') },
+    { id: 'm-confidentialite', nom: 'Confidentialité', corps: [PARTIES,
+      '1. Objet\nLes parties échangent, en vue d’un projet commun, des informations qu’elles souhaitent garder confidentielles.',
+      '2. Informations concernées\nSont confidentielles les informations transmises par écrit, à l’oral ou par accès à un outil : données commerciales, chiffres, fichiers clients, codes d’accès, documents de travail, méthodes et prix.',
+      '3. Engagement\nChaque partie garde ces informations pour elle, ne les communique qu’aux personnes de son équipe qui en ont besoin, et les protège comme ses propres informations sensibles.',
+      '4. Exceptions\nNe sont pas concernées les informations déjà publiques, celles déjà connues de la partie qui les reçoit avant leur transmission, et celles qu’une autorité compétente exige.',
+      '5. Durée\nL’engagement court à compter de la signature, pour la durée du projet, puis deux ans après sa fin.',
+      '6. Restitution\nÀ la fin du projet, chaque partie restitue ou supprime, sur demande écrite de l’autre, les documents et accès reçus.',
+      '7. Désaccord\nLes parties cherchent d’abord un accord amiable. À défaut, elles conviennent du droit applicable et de la juridiction compétente : à compléter.',
+      FAIT_A].join('\n\n') }
+  ];
+
+  /* ---------- lecture défensive : rien de ce qui est stocké n'est cru sur parole ---------- */
+  const txt = (v, max = 4000) => typeof v === 'string' ? v.slice(0, max) : (typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+  const quand = v => { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 && n < 4e12 ? n : 0; };
+  const idOk = v => typeof v === 'string' && /^[\w-]{1,64}$/.test(v) ? v : '';
+  const estProprio = () => !window.Compte || window.Compte.role === 'proprietaire';
+
+  function normModele(m, i) {
+    const nom = txt(m && m.nom, 80).replace(/[\u0000-\u001f]/g, '').trim();
+    return { id: idOk(m && m.id) || 'm-' + uid(), nom: nom || 'Modèle ' + (i + 1), corps: txt(m && m.corps, MAX_CORPS) };
+  }
+  /* Réglages du module, toujours valides, jamais plantants. Sans réglage : les trois modèles livrés. */
+  function reglages() {
+    const r = (D && D.reglages && typeof D.reglages === 'object') ? D.reglages.contrats : null;
+    if (!r || typeof r !== 'object' || Array.isArray(r)) return { modeles: MODELES_DEFAUT.map((m, i) => normModele(m, i)), mentions: '', lieu: '', defaut: true };
+    const mod = (Array.isArray(r.modeles) ? r.modeles : []).filter(m => m && typeof m === 'object').slice(0, MAX_MODELES).map(normModele);
+    const vus = new Set();
+    mod.forEach(m => { while (vus.has(m.id)) m.id = 'm-' + uid(); vus.add(m.id); });
+    return { modeles: mod.length ? mod : MODELES_DEFAUT.map((m, i) => normModele(m, i)), mentions: txt(r.mentions, 1500), lieu: txt(r.lieu, 120).replace(/[\u0000-\u001f]/g, ''), defaut: !mod.length };
+  }
+  function ecrireReglages(o) {
+    if (!D.reglages || typeof D.reglages !== 'object' || Array.isArray(D.reglages)) D.reglages = {};
+    D.reglages.contrats = { modeles: o.modeles.slice(0, MAX_MODELES).map(normModele), mentions: txt(o.mentions, 1500), lieu: txt(o.lieu, 120) };
+  }
+  /* Émetteur (devis.js) lu seulement, jamais écrit : même en-tête et même pied sur tous les documents. */
+  function emet() {
+    const r = (D && D.reglages && typeof D.reglages === 'object') ? D.reglages : {};
+    const e = (r.emetteur && typeof r.emetteur === 'object') ? r.emetteur : {};
+    const id = (r.identite && typeof r.identite === 'object') ? r.identite : {};
+    const logo = e.logo === LOGO_DEFAUT || LOGO_DATA.test(typeof e.logo === 'string' ? e.logo : '') ? e.logo : '';
+    return { nom: txt(e.nom, 120) || txt(id.entreprise, 120) || (estProprio() ? 'Weskale Studio' : ''), societe: txt(e.societe, 160), adresse: txt(e.adresse, 400),
+      email: txt(e.email, 160), telephone: txt(e.telephone, 40), site: txt(e.site, 120), logo, ruban: e.ruban !== false };
+  }
+
+  function normContrat(x) {
+    const o = x;
+    o.id = idOk(x.id) || uid();
+    o.num = NUM.test(txt(x.num, 40)) ? x.num : '';
+    o.titre = txt(x.titre, 200).replace(/[\u0000-\u001f]/g, '') || 'Contrat';
+    o.corps = txt(x.corps, MAX_CORPS);
+    o.statut = STATUTS.includes(x.statut) ? x.statut : 'brouillon';
+    o.cree = quand(x.cree) || Date.now();
+    o.envoye = quand(x.envoye);
+    o.signe = quand(x.signe);
+    o.signataire = txt(x.signataire, 160).replace(/[\u0000-\u001f]/g, '');
+    o.signatureImg = typeof x.signatureImg === 'string' && x.signatureImg.length <= MAX_SIG * 1.4 && PNG_DATA.test(x.signatureImg) ? x.signatureImg : '';
+    o.empreinte = /^[0-9a-f]{64}$/.test(typeof x.empreinte === 'string' ? x.empreinte : '') ? x.empreinte : '';
+    /* Un contrat marqué signé sans signataire ni empreinte redevient un brouillon : jamais de faux signé. */
+    if (o.statut === 'signe' && (!o.signataire || !o.empreinte || !o.signe)) { o.statut = 'brouillon'; o.signe = 0; o.signataire = ''; o.signatureImg = ''; o.empreinte = ''; }
+    return o;
+  }
+  function contratsDe(c) {
+    if (!c) return [];
+    if (!Array.isArray(c.contrats)) { if (c.contrats != null) c.contrats = []; return []; }
+    c.contrats = c.contrats.filter(x => x && typeof x === 'object').slice(0, MAX_CONTRATS).map(normContrat);
+    return c.contrats;
+  }
+  const tousContrats = () => (Array.isArray(D.contacts) ? D.contacts : []).flatMap(c => Array.isArray(c.contrats) ? c.contrats.filter(x => x && typeof x === 'object') : []);
+
+  /* Au chargement : tout est relu, et un numéro manquant ou en double est réattribué. */
+  function validerTout() {
+    try {
+      const vus = new Set();
+      (Array.isArray(D.contacts) ? D.contacts : []).forEach(c => contratsDe(c).forEach(ct => {
+        if (!ct.num || vus.has(ct.num)) ct.num = prochainNumero(new Date(ct.cree).getFullYear());
+        vus.add(ct.num);
+      }));
+      const m = NUM.exec((D.compteurs && typeof D.compteurs === 'object' && D.compteurs.contrat) || '');
+      if (!m && D.compteurs && typeof D.compteurs === 'object' && D.compteurs.contrat != null) delete D.compteurs.contrat;
+    } catch (e) { console.warn('Contrats : données illisibles,', e); }
+  }
+
+  /* ---------- numérotation AAAA-NNNN, jamais réutilisée ---------- */
+  function prochainNumero(annee) {
+    const an = Number.isFinite(Number(annee)) && Number(annee) > 1999 ? Math.round(Number(annee)) : new Date().getFullYear();
+    let n = 0;
+    const m = NUM.exec((D.compteurs && typeof D.compteurs === 'object' && D.compteurs.contrat) || '');
+    if (m && +m[1] === an) n = +m[2];
+    const pris = new Set();
+    tousContrats().forEach(ct => { const num = typeof ct.num === 'string' ? ct.num : ''; pris.add(num); const x = NUM.exec(num); if (x && +x[1] === an) n = Math.max(n, +x[2]); });
+    let num;
+    do { n++; num = an + '-' + String(n).padStart(4, '0'); } while (pris.has(num));
+    return num;
+  }
+
+  /* ---------- variables ---------- */
+  function valeursVar(c) {
+    const e = emet(), r = reglages();
+    return {
+      client: txt(c.nom, 160) || txt(c.entreprise, 160), entreprise: txt(c.entreprise, 160) || txt(c.nom, 160),
+      email: txt(c.email, 160), telephone: txt(c.telephone, 40), ville: txt(c.ville, 80), pays: txt(c.pays, 80),
+      valeur: (typeof fmtMontant === 'function' ? fmtMontant(c.valeur, c.devise) : '') || '',
+      date: new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }),
+      prestataire: e.nom, lieu: r.lieu
+    };
+  }
+  /* {{cle}} connue et renseignée → la valeur. Inconnue ou vide → le marqueur reste visible, rien ne casse. */
+  function remplir(s, v) {
+    return String(s == null ? '' : s).replace(/\{\{\s*([A-Za-z_][\w]{0,29})\s*\}\}/g, (m, k) => (v && typeof v[k] === 'string' && v[k] !== '') ? v[k] : m);
+  }
+
+  /* ---------- empreinte SHA-256 du texte signé ---------- */
+  const texteSigne = ct => ['CONTRAT ' + txt(ct && ct.num, 40), txt(ct && ct.titre, 200), txt(ct && ct.corps, MAX_CORPS).replace(/\r\n/g, '\n').trim()].join('\n');
+  async function empreinte(texte) {
+    if (!window.crypto || !crypto.subtle || !crypto.subtle.digest) return '';
+    const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(texte == null ? '' : texte)));
+    return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  /* ---------- texte du contrat → blocs du document ---------- */
+  const TITRE_NUM = /^(\d{1,2}[.)]\s|article\s|§)/i;
+  function blocsTexte(corps) {
+    return String(corps == null ? '' : corps).split(/\r?\n[ \t]*\r?\n/).map(b => b.replace(/\s+$/, '')).filter(b => b.trim()).map(b => {
+      const l = b.split(/\r?\n/).filter(x => x.trim());
+      if (l.length === 1 && l[0].trim().length <= 70 && !/[.!?:,;]$/.test(l[0].trim())) return { titre: l[0].trim(), texte: '' };
+      if (l.length > 1 && l[0].trim().length <= 70 && TITRE_NUM.test(l[0].trim())) return { titre: l[0].trim(), texte: l.slice(1).join('\n') };
+      return { titre: '', texte: l.join('\n') };
+    });
+  }
+  /* Un paragraphe est découpé en morceaux (lignes, puis phrases) pour pouvoir changer de page au milieu. */
+  function morceaux(bloc) {
+    const out = [];
+    String(bloc).split(/\r?\n/).forEach(ligne => {
+      const s = ligne.trim(); if (!s) return;
+      const parts = s.length > 220 ? (s.match(/[^.!?;]+[.!?;]*\s*/g) || [s]) : [s];
+      parts.map(x => x.trim()).filter(Boolean).forEach((p, j) => out.push({ t: p, nl: j === 0 && out.length > 0 }));
+    });
+    return out;
+  }
+  const rendreMorceaux = m => m.map((x, i) => (i ? (x.nl ? '<br>' : ' ') : '') + esc(x.t)).join('');
+  const lignesTexte = s => esc(s).replace(/\r?\n/g, '<br>');
+  const jour = t => t ? new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+
+  /* ---------- document A4 ---------- */
+  function frag(html) { const t = document.createElement('template'); t.innerHTML = html; return t.content.firstElementChild; }
+  function tete(ct, c, premiere) {
+    const e = emet();
+    const ref = ['<b>' + esc(ct.num ? 'N° ' + ct.num : 'N° …') + '</b>', esc(jour(ct.cree) || jour(Date.now())), esc(NOM_STATUT[ct.statut])].join('<br>');
+    const titre = premiere
+      ? esc(ct.titre || 'Contrat') + '<br><em>' + esc('pour ' + (c.entreprise || c.nom || '…')) + '</em>'
+      : esc(ct.titre || 'Contrat') + ' <em>suite</em>';
+    const n = String((ct.titre || '') + (premiere ? ' pour ' + (c.entreprise || c.nom || '') : '')).length;
+    const cls = n <= 20 ? '' : n <= 34 ? 'ctd-long' : 'ctd-tres-long';
+    return '<header class="ctd-tete' + (premiere ? '' : ' ctd-tete--suite') + '">' + (e.ruban ? '<img class="ctd-ruban" src="' + RUBAN + '" alt="">' : '') +
+      '<div class="ctd-haut"><div class="ctd-marque">' + (e.logo ? '<img src="' + esc(e.logo) + '" alt="">' : '') + '<span>' + esc(e.nom) + '</span></div><div class="ctd-ref">' + ref + '</div></div>' +
+      '<div><h1 class="' + (premiere ? cls : '') + '">' + titre + '</h1></div></header>';
+  }
+  function pied(e) {
+    return '<footer class="ctd-pied"><span>' + esc(e.nom) + '</span>' + (e.site ? '<span>' + esc(e.site) + '</span>' : '') +
+      (e.telephone ? '<span>' + esc(e.telephone) + '</span>' : '') + (e.email ? '<span>' + esc(e.email) + '</span>' : '') + '<span class="ctd-num"></span></footer>';
+  }
+  function blocsDoc(ct, c) {
+    const e = emet(), r = reglages(), B = [];
+    const de = '<p><strong>' + esc(e.nom) + '</strong>' + [e.societe, ...e.adresse.split(/\r?\n/)].filter(x => x && x.trim()).map(x => '<br>' + esc(x)).join('') + '</p>';
+    const pour = '<p><strong>' + esc(c.entreprise || c.nom || '') + '</strong>' +
+      [c.entreprise && c.nom && c.nom !== c.entreprise ? c.nom : '', c.ville || '', c.pays || '', c.email || ''].filter(Boolean).map(x => '<br>' + esc(x)).join('') + '</p>';
+    B.push({ html: '<section class="ctd-parties"><div><p class="ctd-lab">Le prestataire</p>' + de + '</div><div><p class="ctd-lab">Le client</p>' + pour + '</div></section>' });
+    blocsTexte(remplir(ct.corps, valeursVar(c))).forEach(b => {
+      if (b.titre) B.push({ html: '<h2 class="ctd-h2">' + esc(b.titre) + '</h2>' });
+      if (b.texte) B.push({ para: morceaux(b.texte) });
+    });
+    if (r.mentions) B.push({ html: '<p class="ctd-mentions">' + lignesTexte(r.mentions) + '</p>' });
+    B.push({ html: blocSignature(ct, c, r, e), bas: true });
+    return B;
+  }
+  function blocSignature(ct, c, r, e) {
+    const sig = ct.statut === 'signe';
+    const lieuDate = t => [r.lieu, t ? 'le ' + jour(t) : ''].filter(Boolean).join(', ') || 'Lieu et date';
+    const aRemplir = (r.lieu ? r.lieu + ' — ' : '') + 'date et signature';
+    const marque = ct.signatureImg && PNG_DATA.test(ct.signatureImg)
+      ? '<img class="ctd-sig-img" src="' + esc(ct.signatureImg) + '" alt="Signature du client">'
+      : (sig ? '<p class="ctd-sig-nom">' + esc(ct.signataire) + '</p>' : '<p class="ctd-sig-vide"></p>');
+    return '<section class="ctd-sign' + (sig ? ' ctd-sign--ok' : '') + '">' +
+      '<div class="ctd-sign__t">' + esc(sig ? 'Contrat signé' : 'Signatures') + '</div>' +
+      '<div class="ctd-sign__c"><p class="ctd-lab">Le prestataire</p><p class="ctd-sig-vide"></p><p class="ctd-sig-n">' + esc(e.nom) + '</p><p class="ctd-sig-d">' + esc(aRemplir) + '</p></div>' +
+      '<div class="ctd-sign__c">' + '<p class="ctd-lab">Le client</p>' + marque +
+        '<p class="ctd-sig-n">' + esc(sig ? ct.signataire : (c.nom || c.entreprise || '')) + '</p>' +
+        '<p class="ctd-sig-d">' + esc(sig ? lieuDate(ct.signe) : ('Nom, ' + aRemplir)) + '</p></div>' +
+      (ct.empreinte ? '<p class="ctd-emp"><span class="ctd-lab">Empreinte SHA-256 du texte signé</span><code data-ct-emp>' + esc(ct.empreinte) + '</code></p>'
+        : '<p class="ctd-emp"><span class="ctd-lab">Empreinte SHA-256</span><code>calculée à la signature</code></p>') +
+      '</section>';
+  }
+  /* Mise en pages : les blocs remplissent la page, ce qui déborde passe à la suivante. */
+  function paginer(cible, ct, c) {
+    if (!cible) return 0;
+    cible.textContent = '';
+    const e = emet(), pages = [];
+    let corps;
+    const nouvelle = () => {
+      const cadre = frag('<div class="ct-cadre"><article class="ctd-feuille">' + tete(ct, c, !pages.length) + '<div class="ctd-corps"></div>' + pied(e) + '</article></div>');
+      cible.appendChild(cadre); pages.push(cadre); corps = cadre.querySelector('.ctd-corps'); return corps;
+    };
+    const deborde = () => corps.scrollHeight > corps.clientHeight + 1;
+    nouvelle();
+    const para = m => {
+      let reste = m, garde = 0;
+      while (reste.length && garde++ < 500) {
+        const p = document.createElement('p'); p.className = 'ctd-p';
+        corps.appendChild(p);
+        let n = reste.length;
+        p.innerHTML = rendreMorceaux(reste.slice(0, n));
+        if (deborde()) {
+          if (corps.children.length > 1) { p.remove(); nouvelle(); corps.appendChild(p); p.innerHTML = rendreMorceaux(reste.slice(0, n)); }
+          while (n > 1 && deborde()) { n--; p.innerHTML = rendreMorceaux(reste.slice(0, n)); }
+        }
+        reste = reste.slice(n);
+      }
+    };
+    blocsDoc(ct, c).forEach(b => {
+      if (b.para) { para(b.para); return; }
+      const el = frag(b.html);
+      corps.appendChild(el);
+      if (deborde() && corps.children.length > 1) { el.remove(); nouvelle(); corps.appendChild(el); }
+    });
+    if (pages.length > 1) pages.forEach((p, i) => { const n = p.querySelector('.ctd-num'); if (n) n.textContent = 'Page ' + (i + 1) + ' sur ' + pages.length; });
+    return pages.length;
+  }
+
+  /* ---------- éditeur deux volets ---------- */
+  const CT = { ouvert: false, contactId: null, F: null, sale: false, lecture: false, minuteur: 0, k: 1, onglet: 'form', retour: null, polices: null, ro: null, dessine: false };
+
+  const champ = (label, html, cls = '') => '<label class="ct-champ ' + cls + '"><span class="mono">' + label + '</span>' + html + '</label>';
+  const inp = (f, v, extra = '') => '<input class="champ" data-f="' + f + '" value="' + esc(v) + '" ' + extra + '>';
+  const sel = (f, opts, v) => '<select class="champ" data-f="' + f + '">' + opts.map(([a, b]) => '<option value="' + esc(a) + '"' + (a === v ? ' selected' : '') + '>' + esc(b) + '</option>').join('') + '</select>';
+
+  function formDepuis(ct) {
+    return { id: ct.id, num: ct.num, titre: ct.titre, corps: ct.corps, statut: ct.statut, cree: ct.cree, envoye: ct.envoye,
+      signe: ct.signe, signataire: ct.signataire, signatureImg: ct.signatureImg, empreinte: ct.empreinte, modele: '', mode: 'tape' };
+  }
+  function nouveauForm(c, modele) {
+    const m = modele || reglages().modeles[0] || { id: '', nom: 'Contrat', corps: '' };
+    return { id: '', num: '', titre: m.nom || 'Contrat', corps: remplir(m.corps, valeursVar(c)), statut: 'brouillon', cree: Date.now(),
+      envoye: 0, signe: 0, signataire: c.nom || c.entreprise || '', signatureImg: '', empreinte: '', modele: m.id, mode: 'tape' };
+  }
+
+  function htmlForm(c) {
+    const F = CT.F, r = reglages(), e = emet();
+    const sig = F.statut === 'signe';
+    return '<fieldset class="ct-fs"' + (CT.lecture ? ' disabled' : '') + '>' +
+      (e.nom ? '' : '<p class="ct-alerte">Renseigne ton entreprise dans Réglages : son nom figure en haut du contrat et remplace {{prestataire}}. <a href="#/reglages">Aller aux réglages</a></p>') +
+      (sig ? '<p class="ct-info ct-info--ok">Contrat signé le ' + esc(jour(F.signe)) + ' par ' + esc(F.signataire) + ' : lecture seule. Duplique-le pour en préparer un nouveau.</p>' : '') +
+      '<section class="ct-section"><h3>Contrat</h3><div class="ct-grille">' +
+        champ('Numéro', '<input class="champ" value="' + esc(F.num || 'Attribué à l’enregistrement') + '" disabled data-ct-numero>') +
+        champ('Titre', inp('titre', F.titre, 'maxlength="200"')) +
+        champ('Modèle', sel('modele', [['', F.id ? 'Texte de ce contrat' : 'Choisir un modèle…'], ...r.modeles.map(m => [m.id, m.nom])], F.modele)) +
+        champ('Lieu de signature', '<input class="champ" value="' + esc(r.lieu || 'Non renseigné (Réglages)') + '" disabled>') +
+      '</div></section>' +
+      '<section class="ct-section"><h3>Texte du contrat</h3>' +
+        '<div class="ct-vars"><span class="mono">Variables</span>' + VARS.map(v => '<button type="button" class="mini ct-var" data-ct-var="' + v + '">{{' + v + '}}</button>').join('') + '</div>' +
+        champ('Une ligne vide sépare deux blocs. Une ligne courte seule, ou « 1. Titre », devient un titre.', '<textarea class="champ ct-texte" data-f="corps" rows="22" maxlength="' + MAX_CORPS + '">' + esc(F.corps) + '</textarea>') +
+      '</section>' +
+      (sig ? '' : '<section class="ct-section"><h3>Signature</h3>' +
+        '<div class="ct-modes" role="radiogroup" aria-label="Façon de signer">' +
+          '<label><input type="radio" name="ct-mode" value="tape" data-ct-mode="tape"' + (F.mode === 'tape' ? ' checked' : '') + '> Nom tapé</label>' +
+          '<label><input type="radio" name="ct-mode" value="dessin" data-ct-mode="dessin"' + (F.mode === 'dessin' ? ' checked' : '') + '> Signature dessinée</label>' +
+        '</div>' +
+        champ('Nom du signataire', inp('signataire', F.signataire, 'maxlength="160" autocomplete="off"')) +
+        '<div class="ct-dessin"' + (F.mode === 'dessin' ? '' : ' hidden') + '><canvas class="ct-canvas" data-ct-canvas width="640" height="200" aria-label="Zone de signature"></canvas>' +
+          '<div class="ct-dessin__a"><button type="button" class="btn btn--petit" data-ct-effacer>Effacer</button><span class="vide">Signe au doigt ou à la souris.</span></div></div>' +
+        '<div class="ct-apercu-sig"' + (F.mode === 'tape' ? '' : ' hidden') + '><span class="mono">Aperçu</span><p class="ct-manuscrit" data-ct-manuscrit>' + esc(F.signataire) + '</p></div>' +
+        '<p class="vide ct-note">La signature verrouille le contrat : le texte ne sera plus modifiable et une empreinte SHA-256 du texte signé est enregistrée.</p>' +
+        '<div class="actions"><button type="button" class="btn btn--lime" data-ct-signer>Signer le contrat</button></div>' +
+      '</section>') +
+      '</fieldset><div class="ct-resume" data-ct-resume aria-live="polite"></div>';
+  }
+
+  function ouvrir(c, F, lecture) {
+    if (CT.ouvert) fermer(true);
+    CT.ouvert = true; CT.contactId = c.id; CT.F = F; CT.sale = false; CT.lecture = !!lecture; CT.onglet = 'form'; CT.dessine = false;
+    CT.retour = document.activeElement;
+    const el = frag('<div class="ct" role="dialog" aria-modal="true" aria-labelledby="ct-titre" data-onglet="form">' +
+      '<header class="ct-barre"><div class="ct-barre__t"><p class="mono" data-ct-etat></p><h2 id="ct-titre">' + esc((F.titre || 'Contrat') + ' · ' + (c.entreprise || c.nom || '')) + '</h2></div>' +
+      '<div class="ct-onglets" role="tablist"><button type="button" class="btn btn--petit" role="tab" data-ct-onglet="form" aria-selected="true">Modifier</button><button type="button" class="btn btn--petit" role="tab" data-ct-onglet="apercu" aria-selected="false">Aperçu</button></div>' +
+      '<div class="ct-barre__actions"><button type="button" class="btn" data-ct-fermer>Fermer</button>' +
+      (F.id ? '<button type="button" class="btn" data-ct-dupliquer>Dupliquer</button>' : '') +
+      '<button type="button" class="btn" data-ct-imprimer>Imprimer / PDF</button>' +
+      (CT.lecture ? '' : '<button type="button" class="btn btn--lime" data-ct-enregistrer>Enregistrer</button>') + '</div></header>' +
+      '<div class="ct-corps"><form class="ct-form" novalidate autocomplete="off"></form><div class="ct-apercu" aria-label="Aperçu du contrat"><div class="ct-pages"></div></div></div></div>');
+    document.body.appendChild(el);
+    document.body.classList.add('ct-ouvert');
+    const app = $('.app'); if (app) app.inert = true;
+    const form = $('.ct-form', el);
+    form.innerHTML = htmlForm(c);
+    brancher(el, form);
+    majEtat();
+    if (window.ResizeObserver) { CT.ro = new ResizeObserver(echelle); CT.ro.observe($('.ct-apercu', el)); }
+    apercu(true);
+    const premier = $('input:not([disabled]):not([type=radio]),textarea', form);
+    if (premier && !CT.lecture) premier.focus({ preventScroll: true }); else $('[data-ct-fermer]', el).focus();
+  }
+  function fermer(force) {
+    if (!CT.ouvert) return true;
+    if (!force && CT.sale && !CT.lecture && !confirm('Fermer sans enregistrer les modifications ?')) return false;
+    const el = $('.ct'); if (el) el.remove();
+    if (CT.ro) { CT.ro.disconnect(); CT.ro = null; }
+    document.body.classList.remove('ct-ouvert');
+    const app = $('.app'); if (app) app.inert = false;
+    CT.ouvert = false; CT.F = null; CT.sale = false; CT.dessine = false;
+    if (CT.retour && document.contains(CT.retour)) CT.retour.focus({ preventScroll: true });
+    return true;
+  }
+  function majEtat() {
+    const e = $('[data-ct-etat]'); if (!e || !CT.F) return;
+    e.textContent = (CT.F.num ? 'N° ' + CT.F.num + ' · ' : 'Nouveau · ') + NOM_STATUT[CT.F.statut] + (CT.sale ? ' · modifications non enregistrées' : '');
+  }
+  const sali = () => { if (!CT.lecture) { CT.sale = true; majEtat(); } };
+  function reForm(c) { const f = $('.ct-form'); if (f) { const y = f.scrollTop; f.innerHTML = htmlForm(c); f.scrollTop = y; brancherCanvas(); } }
+
+  function brancher(el, form) {
+    form.addEventListener('submit', ev => ev.preventDefault());
+    form.addEventListener('input', ev => {
+      const x = ev.target, F = CT.F, f = x.dataset.f;
+      if (!f || f === 'modele') return;
+      F[f] = x.value;
+      if (f === 'signataire') { const m = $('[data-ct-manuscrit]'); if (m) m.textContent = x.value; }
+      if (f === 'corps' || f === 'titre') { sali(); apercu(); } else sali();
+    });
+    form.addEventListener('change', ev => {
+      const x = ev.target, c = contact(CT.contactId), F = CT.F;
+      if (x.dataset.ctMode) { F.mode = x.dataset.ctMode === 'dessin' ? 'dessin' : 'tape'; basculerMode(); return; }
+      if (x.dataset.f === 'modele') {
+        const m = reglages().modeles.find(y => y.id === x.value);
+        if (!m) { F.modele = ''; return; }
+        if (F.corps.trim() && !confirm('Remplacer le texte actuel par le modèle « ' + m.nom + ' » ?')) { x.value = F.modele; return; }
+        F.modele = m.id; F.corps = remplir(m.corps, valeursVar(c)); if (!F.id) F.titre = m.nom;
+        reForm(c); sali(); apercu();
+      }
+    });
+    form.addEventListener('click', ev => {
+      const b = ev.target.closest('button'); if (!b) return;
+      if (b.dataset.ctVar) { insererVar(b.dataset.ctVar); return; }
+      if (b.hasAttribute('data-ct-effacer')) { effacerCanvas(); return; }
+      if (b.hasAttribute('data-ct-signer')) { signer(); return; }
+    });
+    el.addEventListener('click', ev => {
+      const b = ev.target.closest('button'); if (!b) return;
+      if (b.hasAttribute('data-ct-fermer')) fermer();
+      else if (b.hasAttribute('data-ct-enregistrer')) enregistrer();
+      else if (b.hasAttribute('data-ct-imprimer')) imprimer();
+      else if (b.hasAttribute('data-ct-dupliquer')) { const c = contact(CT.contactId), ct = c && contratsDe(c).find(x => x.id === CT.F.id); if (ct && fermer()) dupliquer(c, ct); }
+      else if (b.dataset.ctOnglet) {
+        CT.onglet = b.dataset.ctOnglet; el.dataset.onglet = CT.onglet;
+        $$('[data-ct-onglet]', el).forEach(o => o.setAttribute('aria-selected', String(o === b)));
+        echelle();
+      }
+    });
+    const lien = $('.ct-alerte a', form);
+    if (lien) lien.addEventListener('click', e2 => { if (!fermer()) e2.preventDefault(); });
+    brancherCanvas();
+  }
+  function basculerMode() {
+    const d = $('.ct-dessin'), a = $('.ct-apercu-sig');
+    if (d) d.hidden = CT.F.mode !== 'dessin';
+    if (a) a.hidden = CT.F.mode !== 'tape';
+  }
+  function insererVar(v) {
+    const z = $('[data-f="corps"]'); if (!z || CT.lecture) return;
+    const m = '{{' + v + '}}', i = z.selectionStart == null ? z.value.length : z.selectionStart, j = z.selectionEnd == null ? i : z.selectionEnd;
+    z.value = z.value.slice(0, i) + m + z.value.slice(j);
+    CT.F.corps = z.value;
+    z.focus(); z.setSelectionRange(i + m.length, i + m.length);
+    sali(); apercu();
+  }
+
+  /* ---------- signature dessinée ---------- */
+  function brancherCanvas() {
+    const cv = $('[data-ct-canvas]'); if (!cv || cv.dataset.pret) return;
+    cv.dataset.pret = '1';
+    const ctx = cv.getContext('2d'); if (!ctx) return;
+    const r = Math.min(3, window.devicePixelRatio || 1), b = cv.getBoundingClientRect();
+    cv.width = Math.max(200, Math.round((b.width || 640) * r)); cv.height = Math.max(80, Math.round((b.height || 200) * r));
+    ctx.lineWidth = 2.4 * r; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#14160f';
+    let trace = false, px = 0, py = 0;
+    const pos = ev => { const k = cv.getBoundingClientRect(); return [(ev.clientX - k.left) * (cv.width / Math.max(1, k.width)), (ev.clientY - k.top) * (cv.height / Math.max(1, k.height))]; };
+    cv.addEventListener('pointerdown', ev => {
+      if (CT.lecture) return;
+      trace = true; CT.dessine = true;
+      try { cv.setPointerCapture(ev.pointerId); } catch (e) {}
+      const p = pos(ev); px = p[0]; py = p[1];
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 0.1, py + 0.1); ctx.stroke();
+      ev.preventDefault(); sali();
+    });
+    cv.addEventListener('pointermove', ev => {
+      if (!trace) return;
+      const p = pos(ev);
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(p[0], p[1]); ctx.stroke();
+      px = p[0]; py = p[1]; ev.preventDefault();
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => cv.addEventListener(n, () => { trace = false; }));
+  }
+  function effacerCanvas() {
+    const cv = $('[data-ct-canvas]'); if (!cv) return;
+    const ctx = cv.getContext('2d'); if (ctx) ctx.clearRect(0, 0, cv.width, cv.height);
+    CT.dessine = false;
+  }
+  function imageSignature() {
+    if (CT.F.mode !== 'dessin' || !CT.dessine) return '';
+    const cv = $('[data-ct-canvas]'); if (!cv) return '';
+    let u = '';
+    try { u = cv.toDataURL('image/png'); } catch (e) { return ''; }
+    return u.length <= MAX_SIG && PNG_DATA.test(u) ? u : '';
+  }
+
+  /* ---------- aperçu ---------- */
+  function apercu(tout) {
+    clearTimeout(CT.minuteur);
+    const go = () => {
+      if (!CT.ouvert) return;
+      const c = contact(CT.contactId); if (!c) return;
+      const ct = normContrat({ ...CT.F });
+      ct.titre = String(CT.F.titre || '').trim() || 'Contrat';
+      ct.corps = String(CT.F.corps || '');
+      ct.statut = STATUTS.includes(CT.F.statut) ? CT.F.statut : 'brouillon';
+      ct.num = CT.F.num || '';
+      const n = paginer($('.ct-pages'), ct, c);
+      echelle();
+      const r = $('[data-ct-resume]');
+      if (r) {
+        const err = [];
+        if (!String(CT.F.titre || '').trim()) err.push('Donne un titre au contrat.');
+        if (String(CT.F.corps || '').trim().length < 20) err.push('Le texte du contrat est trop court.');
+        r.innerHTML = '<span class="mono">' + n + ' page' + (n > 1 ? 's' : '') + ' A4</span><span class="mono">' + esc(NOM_STATUT[ct.statut]) + '</span>' +
+          (err.length ? '<span class="ct-err">' + esc(err.join(' ')) + '</span>' : '');
+      }
+    };
+    if (tout) polices().then(go, go); else CT.minuteur = setTimeout(go, 90);
+  }
+  function polices() {
+    if (!CT.polices) CT.polices = Promise.all(['600 12px "Inter Tight"', '400 12px "Inter Tight"', 'italic 400 12px "Contrat Signature"', '500 12px "JetBrains Mono"']
+      .map(f => document.fonts ? document.fonts.load(f).catch(() => null) : null)).then(() => document.fonts ? document.fonts.ready : null).catch(() => null);
+    return CT.polices;
+  }
+  function echelle() {
+    const a = $('.ct-apercu'), p = $('.ct-pages'); if (!a || !p) return;
+    const mm = 96 / 25.4, larg = a.clientWidth - (window.innerWidth <= 600 ? 24 : 48);
+    CT.k = Math.max(0.2, Math.min(1, larg / (210 * mm)));
+    p.style.setProperty('--k', CT.k.toFixed(4));
+  }
+
+  /* ---------- enregistrement, signature, statuts ---------- */
+  function enregistrer() {
+    if (!CT.ouvert || CT.lecture) return false;
+    const c = contact(CT.contactId); if (!c) { toast('Contact introuvable'); return false; }
+    const F = CT.F;
+    const titre = String(F.titre || '').trim(), corps = String(F.corps || '');
+    if (!titre) { toast('Donne un titre au contrat'); return false; }
+    if (corps.trim().length < 20) { toast('Écris le texte du contrat'); return false; }
+    const liste = contratsDe(c); if (!Array.isArray(c.contrats)) c.contrats = liste;
+    const ex = F.id ? c.contrats.find(x => x.id === F.id) : null;
+    if (ex && ex.statut === 'signe') { toast('Contrat signé : duplique-le pour le modifier'); return false; }
+    if (!ex && c.contrats.length >= MAX_CONTRATS) { toast('Trop de contrats sur cette fiche (' + MAX_CONTRATS + ' au plus)'); return false; }
+    let ct;
+    if (ex) { ct = ex; ct.titre = titre; ct.corps = corps; }
+    else {
+      const num = prochainNumero(new Date().getFullYear());
+      if (!NUM.test(num) || tousContrats().some(x => x.num === num)) { toast('Numéro ' + num + ' déjà pris : enregistrement refusé'); return false; }
+      ct = normContrat({ id: uid(), num, titre, corps, statut: 'brouillon', cree: Date.now(), envoye: 0, signe: 0, signataire: '', signatureImg: '', empreinte: '' });
+      c.contrats.push(ct);
+      if (!D.compteurs || typeof D.compteurs !== 'object') D.compteurs = {};
+      D.compteurs.contrat = num;
+    }
+    c.maj = Date.now();
+    journal(c.id, 'note', 'Contrat n° ' + ct.num + ' · ' + ct.titre + (ex ? ' modifié' : ' créé'));
+    sauver();
+    F.id = ct.id; F.num = ct.num; F.statut = ct.statut; F.cree = ct.cree; CT.sale = false;
+    const n = $('[data-ct-numero]'); if (n) n.value = ct.num;
+    const barre = $('.ct-barre__actions');
+    if (barre && !$('[data-ct-dupliquer]', barre)) $('[data-ct-imprimer]', barre).insertAdjacentHTML('beforebegin', '<button type="button" class="btn" data-ct-dupliquer>Dupliquer</button>');
+    majEtat(); apercu(); route();
+    toast('Contrat n° ' + ct.num + ' enregistré');
+    return true;
+  }
+
+  async function signer() {
+    if (!CT.ouvert || CT.lecture) return false;
+    const F = CT.F;
+    const nom = String(F.signataire || '').trim();
+    if (!nom) { toast('Indique le nom du signataire'); return false; }
+    const img = imageSignature();
+    if (F.mode === 'dessin' && !img) { toast('Dessine la signature dans le cadre'); return false; }
+    if (!window.crypto || !crypto.subtle || !crypto.subtle.digest) { toast('Signature impossible : l’empreinte SHA-256 demande une page servie en https ou en local'); return false; }
+    if (CT.sale || !F.id) { if (!enregistrer()) return false; }
+    const c = contact(CT.contactId); if (!c) { toast('Contact introuvable'); return false; }
+    const ct = contratsDe(c).find(x => x.id === F.id); if (!ct) { toast('Contrat introuvable'); return false; }
+    if (ct.statut === 'signe') { toast('Contrat déjà signé'); return false; }
+    if (!confirm('Signer le contrat n° ' + ct.num + ' au nom de ' + nom + ' ?\nLe texte ne sera plus modifiable.')) return false;
+    /* Le texte est figé avec ses variables remplies : c'est lui, et lui seul, qui est signé. */
+    const fige = remplir(ct.corps, valeursVar(c));
+    let emp = '';
+    try { emp = await empreinte(texteSigne({ num: ct.num, titre: ct.titre, corps: fige })); } catch (e) { emp = ''; }
+    if (!/^[0-9a-f]{64}$/.test(emp)) { toast('Empreinte impossible à calculer : signature annulée'); return false; }
+    ct.corps = fige; ct.signataire = nom; ct.signatureImg = img; ct.empreinte = emp;
+    ct.signe = Date.now(); ct.statut = 'signe';
+    c.maj = Date.now();
+    journal(c.id, 'note', 'Contrat n° ' + ct.num + ' signé par ' + nom + ' · empreinte SHA-256 ' + emp.slice(0, 16) + '…');
+    sauver();
+    CT.F = formDepuis(ct); CT.lecture = true; CT.sale = false;
+    const b = $('[data-ct-enregistrer]'); if (b) b.remove();
+    reForm(c); majEtat(); apercu(true); route();
+    toast('Contrat n° ' + ct.num + ' signé et verrouillé');
+    return true;
+  }
+
+  function dupliquer(c, ct) {
+    const F = formDepuis(ct);
+    F.id = ''; F.num = ''; F.statut = 'brouillon'; F.cree = Date.now(); F.envoye = 0;
+    F.signe = 0; F.signataire = c.nom || c.entreprise || ''; F.signatureImg = ''; F.empreinte = ''; F.mode = 'tape';
+    F.titre = ct.titre;
+    ouvrir(c, F, false); CT.sale = true; majEtat();
+  }
+  function changerStatut(c, ct, statut) {
+    if (!STATUTS.includes(statut) || statut === 'signe') return;
+    if (ct.statut === 'signe') { toast('Contrat signé : son statut ne change plus'); return; }
+    if (statut === 'refuse' && !confirm('Marquer le contrat n° ' + ct.num + ' comme refusé ? Il reste dans la liste.')) return;
+    ct.statut = statut;
+    if (statut === 'envoye') ct.envoye = Date.now();
+    c.maj = Date.now();
+    journal(c.id, 'note', 'Contrat n° ' + ct.num + ' : ' + NOM_STATUT[statut].toLowerCase());
+    sauver(); route();
+    toast('Contrat n° ' + ct.num + ' : ' + NOM_STATUT[statut].toLowerCase());
+  }
+  /* Aucun envoi : on ouvre seulement le brouillon d'un message dans l'application du téléphone. */
+  function lienMessage(c, ct) {
+    const corps = 'Bonjour ' + (c.nom || '') + ',\n\nVoici le contrat n° ' + ct.num + ' (' + ct.titre + ').\nDis-moi si tout te convient.\n\n' + (emet().nom || '');
+    return 'mailto:' + encodeURIComponent(c.email || '') + '?subject=' + encodeURIComponent('Contrat n° ' + ct.num + ' · ' + ct.titre) + '&body=' + encodeURIComponent(corps);
+  }
+  function preparerMessage(c, ct) {
+    const a = document.createElement('a'); a.href = lienMessage(c, ct); a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('Brouillon ouvert dans ton application de messagerie : rien n’a été envoyé');
+  }
+
+  async function imprimer() {
+    if (!CT.ouvert) return;
+    if (!CT.lecture && (CT.sale || !CT.F.id)) { if (!enregistrer()) return; }
+    await polices();
+    await new Promise(r => { clearTimeout(CT.minuteur); apercu(); setTimeout(r, 120); });
+    await Promise.all($$('.ct-pages img').map(i => i.decode ? i.decode().catch(() => null) : null));
+    const avant = document.title, F = CT.F;
+    document.title = ('Contrat ' + (F.num || '') + ' ' + (F.titre || '')).replace(/[\\/:*?"<>|]+/g, ' ').trim();
+    const remettre = () => { document.title = avant; window.removeEventListener('afterprint', remettre); };
+    window.addEventListener('afterprint', remettre);
+    window.print();
+  }
+
+  /* ---------- fiche contact ---------- */
+  function blocContrats(c) {
+    const liste = contratsDe(c).slice().sort((a, b) => (b.cree || 0) - (a.cree || 0));
+    const r = reglages();
+    const ligne = ct => {
+      const b = (attr, t, cls = '') => '<button type="button" class="btn btn--petit ' + cls + '" ' + attr + '="' + esc(ct.id) + '">' + t + '</button>';
+      const actions = [b('data-ct-ouvrir', ct.statut === 'signe' ? 'Voir' : 'Ouvrir'), b('data-ct-dup', 'Dupliquer'), b('data-ct-print', 'Imprimer')];
+      if (ct.statut === 'brouillon') actions.push(b('data-ct-envoye', 'Marquer envoyé'));
+      if (ct.statut !== 'signe' && ct.statut !== 'refuse') actions.push(b('data-ct-refuse', 'Marquer refusé', 'btn--danger'));
+      if (c.email) actions.push(b('data-ct-msg', 'Préparer un message'));
+      const tag = ct.statut === 'signe' ? 'tag--lime' : ct.statut === 'envoye' ? 'tag--etape' : ct.statut === 'refuse' ? 'ct-tag-refuse' : '';
+      const info = [jour(ct.cree), ct.statut === 'signe' ? 'signé par ' + ct.signataire + ' le ' + jour(ct.signe) : ''].filter(Boolean).join(' · ');
+      return '<div class="ligne ct-ligne" data-ct="' + esc(ct.id) + '"><div class="ligne__t"><b>' + esc(ct.titre) + ' · n° ' + esc(ct.num) + '</b>' +
+        '<small>' + esc(info) + ' <span class="tag ' + tag + '">' + esc(NOM_STATUT[ct.statut]) + '</span>' +
+        (ct.empreinte ? '<code class="ct-emp-court" title="Empreinte SHA-256 du texte signé">' + esc(ct.empreinte.slice(0, 12)) + '…</code>' : '') +
+        '</small></div><div class="ct-ligne__actions">' + actions.join('') + '</div></div>';
+    };
+    return '<section class="bloc ct-bloc" aria-label="Contrats"><h2 class="ct-h2">Contrats <span class="tag">' + liste.length + '</span>' +
+      '<span class="ct-h2-actions"><select class="champ ct-choix" data-ct-choix aria-label="Modèle de contrat">' +
+      r.modeles.map(m => '<option value="' + esc(m.id) + '">' + esc(m.nom) + '</option>').join('') +
+      '</select><button type="button" class="btn btn--petit btn--lime" data-ct-creer>Créer le contrat</button></span></h2>' +
+      (r.defaut ? '<p class="vide ct-reg__intro">Modèles livrés par défaut : adapte-les dans Réglages avant de les envoyer à un client.</p>' : '') +
+      '<div class="liste">' + (liste.map(ligne).join('') || '<p class="vide">Aucun contrat. Choisis un modèle et utilise « Créer le contrat ».</p>') + '</div></section>';
+  }
+  function injecterFiche(id) {
+    const c = contact(id), vue = $('#vue'); if (!c || !vue || $('.ct-bloc', vue)) return;
+    let ancre = $('.dv-docs', vue);
+    if (!ancre) {
+      const h = $$('section.bloc > h2', vue).find(x => /^\s*(Devis et paiements|Suivi client)/.test(x.firstChild ? x.firstChild.textContent : ''));
+      ancre = h ? h.closest('section') : null;
+    }
+    if (ancre) ancre.insertAdjacentHTML('afterend', blocContrats(c));
+    else vue.insertAdjacentHTML('beforeend', blocContrats(c));
+    const s = $('.ct-bloc', vue); if (!s) return;
+    s.addEventListener('click', ev => {
+      const b = ev.target.closest('button'); if (!b) return;
+      if (b.hasAttribute('data-ct-creer')) {
+        const choix = $('[data-ct-choix]', s);
+        const m = reglages().modeles.find(x => x.id === (choix ? choix.value : '')) || reglages().modeles[0];
+        ouvrir(c, nouveauForm(c, m), false);
+        return;
+      }
+      const cle = b.dataset.ctOuvrir || b.dataset.ctDup || b.dataset.ctPrint || b.dataset.ctEnvoye || b.dataset.ctRefuse || b.dataset.ctMsg;
+      const ct = cle ? contratsDe(c).find(x => x.id === cle) : null; if (!ct) return;
+      if (b.dataset.ctOuvrir) ouvrir(c, formDepuis(ct), ct.statut === 'signe');
+      else if (b.dataset.ctDup) dupliquer(c, ct);
+      else if (b.dataset.ctPrint) { ouvrir(c, formDepuis(ct), ct.statut === 'signe'); imprimer(); }
+      else if (b.dataset.ctEnvoye) changerStatut(c, ct, 'envoye');
+      else if (b.dataset.ctRefuse) changerStatut(c, ct, 'refuse');
+      else if (b.dataset.ctMsg) preparerMessage(c, ct);
+    });
+  }
+
+  /* ---------- réglages : modèles, mentions, lieu ---------- */
+  function injecterReglages() {
+    const vue = $('#vue'); if (!vue || $('.ct-reg', vue)) return;
+    const r = reglages();
+    let mod = r.modeles.map(m => ({ ...m }));
+    const html = '<section class="bloc ct-reg" id="contrats"><h2>Contrats : modèles et signature</h2>' +
+      '<p class="vide ct-reg__intro">Textes de départ, à relire et à adapter avant usage. Ce module n’apporte aucun conseil juridique.' +
+      ' Variables remplies depuis la fiche : ' + VARS.map(v => '{{' + v + '}}').join(', ') + '. Une variable inconnue reste affichée telle quelle.</p>' +
+      '<div class="ct-reg__modeles" data-ct-modeles></div>' +
+      '<div class="actions ct-reg__ajout"><button type="button" class="btn btn--petit" data-ct-ajout>+ Ajouter un modèle</button>' +
+      '<button type="button" class="btn btn--petit" data-ct-defaut>Remettre les trois modèles livrés</button></div>' +
+      '<div class="ct-reg__grille">' +
+        champ('Lieu de signature', '<input class="champ" data-ct-lieu value="' + esc(r.lieu) + '" maxlength="120" placeholder="Ex. Casablanca">') +
+        champ('Mentions de bas de page du contrat', '<textarea class="champ" data-ct-mentions rows="3" maxlength="1500">' + esc(r.mentions) + '</textarea>') +
+      '</div><div class="actions ct-reg__actions"><button type="button" class="btn btn--lime" data-ct-reg-ok>Enregistrer</button></div></section>';
+    const ancre = $('#devis-factures', vue) || $('.grille2', vue);
+    if (ancre) ancre.insertAdjacentHTML('afterend', html); else vue.insertAdjacentHTML('beforeend', html);
+    const s = $('.ct-reg', vue); if (!s) return;
+    const z = $('[data-ct-modeles]', s);
+    const dessiner = () => {
+      z.innerHTML = mod.map((m, i) => '<div class="ct-mod" data-i="' + i + '">' +
+        '<div class="ct-mod__t"><input class="champ" data-ct-nom value="' + esc(m.nom) + '" maxlength="80" aria-label="Nom du modèle ' + (i + 1) + '">' +
+        '<button type="button" class="btn btn--petit" data-ct-plier>Éditer le corps</button>' +
+        '<button type="button" class="mini" data-ct-suppr aria-label="Supprimer le modèle ' + esc(m.nom) + '">×</button></div>' +
+        '<textarea class="champ ct-mod__corps" data-ct-corps rows="14" maxlength="' + MAX_CORPS + '" hidden aria-label="Corps du modèle ' + esc(m.nom) + '">' + esc(m.corps) + '</textarea>' +
+        '<p class="vide ct-mod__n">' + esc(String(m.corps.length) + ' caractères') + '</p></div>').join('') || '<p class="vide">Aucun modèle.</p>';
+    };
+    dessiner();
+    z.addEventListener('input', ev => {
+      const d = ev.target.closest('[data-i]'); if (!d) return;
+      const i = +d.dataset.i; if (!mod[i]) return;
+      if (ev.target.hasAttribute('data-ct-nom')) mod[i].nom = ev.target.value;
+      else if (ev.target.hasAttribute('data-ct-corps')) { mod[i].corps = ev.target.value.slice(0, MAX_CORPS); const n = $('.ct-mod__n', d); if (n) n.textContent = mod[i].corps.length + ' caractères'; }
+    });
+    z.addEventListener('click', ev => {
+      const b = ev.target.closest('button'), d = ev.target.closest('[data-i]'); if (!b || !d) return;
+      const i = +d.dataset.i;
+      if (b.hasAttribute('data-ct-plier')) { const t = $('[data-ct-corps]', d); if (t) { t.hidden = !t.hidden; b.textContent = t.hidden ? 'Éditer le corps' : 'Replier'; if (!t.hidden) t.focus(); } }
+      else if (b.hasAttribute('data-ct-suppr')) { if (!confirm('Supprimer le modèle « ' + (mod[i] || {}).nom + ' » ?')) return; mod.splice(i, 1); dessiner(); }
+    });
+    $('[data-ct-ajout]', s).addEventListener('click', () => {
+      if (mod.length >= MAX_MODELES) { toast(MAX_MODELES + ' modèles au plus'); return; }
+      mod.push({ id: 'm-' + uid(), nom: 'Nouveau modèle', corps: PARTIES + '\n\n1. Objet\nÀ compléter.\n\n' + FAIT_A });
+      dessiner();
+    });
+    $('[data-ct-defaut]', s).addEventListener('click', () => {
+      if (!confirm('Remplacer la liste par les trois modèles livrés ? Tes modèles modifiés seront perdus.')) return;
+      mod = MODELES_DEFAUT.map(m => ({ ...m })); dessiner(); toast('Trois modèles livrés remis : enregistre pour les garder');
+    });
+    $('[data-ct-reg-ok]', s).addEventListener('click', () => {
+      const propres = mod.filter(m => String(m.nom || '').trim()).slice(0, MAX_MODELES);
+      if (!propres.length) { toast('Garde au moins un modèle'); return; }
+      ecrireReglages({ modeles: propres, mentions: $('[data-ct-mentions]', s).value.trim(), lieu: $('[data-ct-lieu]', s).value.trim() });
+      sauver(); toast('Contrats : modèles et signature enregistrés'); route();
+    });
+  }
+
+  /* ---------- branchements ---------- */
+  CRM.on('chargement', validerTout);
+  CRM.on('rendu', ({ vue, param }) => {
+    if (CT.ouvert && (vue !== 'contact' || param !== CT.contactId)) fermer(true);
+    if (vue === 'contact') injecterFiche(param);
+    else if (vue === 'reglages') injecterReglages();
+  });
+  /* Rattrapage : selon l'ordre d'arrivée des fichiers, l'app peut rendre sa première vue avant que ce
+     script ne soit exécuté ; l'événement « rendu » est alors déjà passé. On injecte donc aussi tout de
+     suite, puis au chargement complet de la page. Les deux injections sont idempotentes. */
+  function rattraper() {
+    try {
+      const vue = $('#vue'); if (!vue || !vue.firstChild || CT.ouvert) return;
+      const p = (location.hash.replace(/^#\/?/, '') || 'tableau').split('/');
+      if (p[0] === 'contact') injecterFiche(p[1]);
+      else if (p[0] === 'reglages') injecterReglages();
+    } catch (e) { console.warn('Contrats : injection impossible,', e); }
+  }
+  rattraper();
+  window.addEventListener('load', rattraper);
+
+  /* Pendant l'édition : Échap ferme, les raccourcis de l'application sont neutralisés. */
+  window.addEventListener('keydown', e => {
+    if (!CT.ouvert) return;
+    if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); fermer(); return; }
+    const saisie = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
+    if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') || (!saisie && (e.key === '/' || e.key.toLowerCase() === 'n'))) e.stopImmediatePropagation();
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopImmediatePropagation(); enregistrer(); }
+  }, true);
+  window.addEventListener('beforeunload', e => { if (CT.ouvert && CT.sale && !CT.lecture) { e.preventDefault(); e.returnValue = ''; } });
+
+  /* Accès pour les tests et d'autres modules (lecture, calcul, ouverture). */
+  window.Contrats = {
+    empreinte, texteSigne, remplir, variables: VARS.slice(), prochainNumero, statuts: STATUTS.slice(),
+    modeles: () => reglages().modeles.map(m => ({ ...m })),
+    reglages, blocsTexte, valider: validerTout,
+    liste: id => { const c = contact(id); return c ? contratsDe(c).map(x => ({ ...x })) : []; },
+    /* Lien du brouillon de message : aucun envoi, c'est l'application du téléphone qui l'ouvre. */
+    lienMessage: (id, contratId) => { const c = contact(id); if (!c) return ''; const ct = contratsDe(c).find(x => x.id === contratId); return ct ? lienMessage(c, ct) : ''; },
+    creer: (id, modeleId) => { const c = contact(id); if (!c) return false; const m = reglages().modeles.find(x => x.id === modeleId) || reglages().modeles[0]; ouvrir(c, nouveauForm(c, m), false); return true; },
+    ouvrir: (id, contratId) => { const c = contact(id); if (!c) return false; const ct = contratsDe(c).find(x => x.id === contratId); if (!ct) return false; ouvrir(c, formDepuis(ct), ct.statut === 'signe'); return true; },
+    fermer
+  };
+})();
