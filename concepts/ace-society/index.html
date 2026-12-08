@@ -1,15 +1,16 @@
 <!DOCTYPE html>
-<html lang="en" dir="ltr">
+<html lang="fr" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>ACE Society : Power Finds Its Circle</title>
+<meta name="description" content="ACE Society is a private membership network for investors, entrepreneurs and high-level operators across the Gulf. Abu Dhabi &amp; Riyadh. ACE Elite I is now open.">
 <meta name="theme-color" content="#050505">
 <link rel="icon" type="image/png" href="img/favicon-64.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Playfair+Display:wght@400;500;600;700&family=Cormorant+Garamond:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Playfair+Display:wght@400;500;600;700&family=Cormorant+Garamond:wght@500;600;700&family=Noto+Kufi+Arabic:wght@300;400;500;600;700&display=swap">
 <link rel="preload" as="image" href="img/hero-dubai-poster.jpg">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="css/cards.css">
@@ -20,6 +21,13 @@
 (function () {
   var d = document.documentElement;
   d.classList.add('js');
+  var lang = 'fr';
+  try { var ls = localStorage.getItem('ace-lang'); if (ls === 'fr' || ls === 'en' || ls === 'ar') lang = ls; } catch (e) {}
+  if (lang === 'fr') { var ck = /(?:^|; )ace-lang=(fr|en|ar)(?:;|$)/.exec(document.cookie); if (ck) lang = ck[1]; }
+  if (lang !== 'fr') {
+    d.lang = lang; d.dir = lang === 'ar' ? 'rtl' : 'ltr'; d.classList.add('lang-pending');
+    setTimeout(function () { d.classList.remove('lang-pending'); }, 3000); // filet : jamais de page masquée
+  }
   if (!window.matchMedia || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   d.classList.add('is-motion');
   window.addEventListener('load', function () { if (!window.__aceCards) d.classList.remove('is-motion'); });
@@ -30,20 +38,34 @@
 <div class="grain" aria-hidden="true"></div>
 
 <header class="site-header">
-  <a class="brand" href="#top" aria-label="ACE Society">
+  <a class="brand" href="#top" aria-label="ACE Society : accueil" data-i18n-attr="aria-label:nav.homeAria">
     <img src="img/ace-crest-gold-200.webp" width="200" height="200" alt="ACE Society" decoding="async">
   </a>
-  <nav class="site-nav" aria-label="Main">
-    <a href="#network">THE NETWORK</a>
-    <a href="#gatherings">ACE GATHERINGS</a>
-    <a href="#inside">INSIDE THE CIRCLE</a>
-    <a href="#access">ACCESS</a>
-    <a href="#how-it-works">HOW IT WORKS</a>
-    <a href="#faq">FAQ</a>
+  <nav class="site-nav">
+    <a href="#network" data-i18n="nav.network">LE NETWORK</a>
+    <a href="#gatherings" data-i18n="nav.gatherings">ACE GATHERINGS</a>
+    <a href="#inside" data-i18n="nav.access">AU CŒUR DU CERCLE</a>
+    <a href="#access" data-i18n="nav.accessTiers">ACCESS</a>
+    <a href="#how-it-works" data-i18n="nav.howItWorks">COMMENT ÇA MARCHE</a>
+    <a href="#faq" data-i18n="nav.faq">FAQ</a>
   </nav>
   <div class="header-right">
-    <div class="lang" role="group" aria-label="Language"><span aria-current="true">EN</span><span>AR</span><span>FR</span></div>
-    <a class="btn-cream" href="#access">SECURE MY ACCESS</a>
+    <div class="lang" role="group" aria-label="Language"><button type="button" data-lang="en" aria-pressed="false">EN</button><button type="button" data-lang="ar" aria-pressed="false" class="lang-ar">AR</button><button type="button" data-lang="fr" aria-pressed="true">FR</button></div>
+    <a class="btn-cream header-cta" href="#access" data-i18n="nav.secureAccess">SÉCURISER MON ACCÈS</a>
+    <button type="button" class="cart-btn" aria-label="Ouvrir le panier" data-i18n-attr="aria-label:nav.openCart" aria-haspopup="dialog" aria-expanded="false" aria-controls="cart"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10a4 4 0 0 1-8 0"/><path d="M3.103 6.034h17.794"/><path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z"/></svg></button>
+    <button type="button" class="burger" aria-label="Ouvrir le menu" data-i18n-attr="aria-label:nav.toggleMenu" aria-expanded="false" aria-controls="mobile-menu"><i></i><i></i><i></i></button>
+  </div>
+  <div class="mobile-menu" id="mobile-menu">
+    <nav class="mobile-nav">
+      <a href="#network" data-i18n="nav.network">LE NETWORK</a>
+      <a href="#gatherings" data-i18n="nav.gatherings">ACE GATHERINGS</a>
+      <a href="#inside" data-i18n="nav.access">AU CŒUR DU CERCLE</a>
+      <a href="#access" data-i18n="nav.accessTiers">ACCESS</a>
+      <a href="#how-it-works" data-i18n="nav.howItWorks">COMMENT ÇA MARCHE</a>
+      <a href="#faq" data-i18n="nav.faq">FAQ</a>
+    </nav>
+    <div class="lang lang-menu" role="group" aria-label="Language"><button type="button" data-lang="en" aria-pressed="false">EN</button><button type="button" data-lang="ar" aria-pressed="false" class="lang-ar">AR</button><button type="button" data-lang="fr" aria-pressed="true">FR</button></div>
+    <a class="btn-cream menu-cta" href="#access" data-i18n="nav.secureAccess">SÉCURISER MON ACCÈS</a>
   </div>
 </header>
 
@@ -65,57 +87,57 @@
     <div class="hero-shade" aria-hidden="true"></div>
     <div class="hero-grid">
       <div class="hero-head">
-        <div class="label-eyebrow hero-eyebrow">ACE SOCIETY</div>
+        <div class="label-eyebrow hero-eyebrow" data-i18n="hero.eyebrow">ACE SOCIETY</div>
         <h1 id="hero-title" class="display hero-title">
-          <span class="hw"><span class="hw-in" style="--i:0">POWER</span></span>
-          <span class="hw"><span class="hw-in" style="--i:1">FINDS ITS</span></span>
-          <span class="hw"><span class="hw-in shine" style="--i:2">CIRCLE.</span></span>
+          <span class="hw"><span class="hw-in" style="--i:0" data-i18n="hero.titleLine1">POWER</span></span>
+          <span class="hw"><span class="hw-in" style="--i:1" data-i18n="hero.titleLine2">FINDS ITS</span></span>
+          <span class="hw"><span class="hw-in shine" style="--i:2" data-i18n="hero.titleLine3">CIRCLE.</span></span>
         </h1>
       </div>
       <div class="hero-body">
-        <p class="hero-lead">ACE Society creates private access for ambitious entrepreneurs across the Middle East, where connections turn into real opportunities.</p>
+        <p class="hero-lead" data-i18n="hero.subtitle">ACE Society crée un accès privé pour les entrepreneurs ambitieux du Moyen-Orient, où les connexions deviennent des opportunités réelles.</p>
         <div class="hero-ctas">
-          <a class="btn-cream" href="#access">SECURE MY ACCESS</a>
-          <a class="link-arrow" href="#network">DISCOVER THE NETWORK <svg width="14" height="10" viewBox="0 0 14 10" fill="none" aria-hidden="true"><path d="M1 5h12M9 1l4 4-4 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"></path></svg></a>
+          <a class="btn-cream" href="#access" data-i18n="hero.ctaPrimary">SÉCURISER MON ACCÈS</a>
+          <a class="link-arrow" href="#network"><span data-i18n="hero.ctaSecondary">DÉCOUVRIR LE RÉSEAU</span> <svg width="14" height="10" viewBox="0 0 14 10" fill="none" aria-hidden="true"><path d="M1 5h12M9 1l4 4-4 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"></path></svg></a>
         </div>
       </div>
     </div>
   </section>
 
-    <section class="entry" id="entry" aria-label="ACE Elite I">
+    <section class="entry" id="entry">
     <div class="entry-in">
-      <div class="label-eyebrow accent" data-r>YOUR ENTRY INTO ACE NETWORK</div>
-      <p data-r>ACE Elite I unlocks your first access: private Member Lounge, ACE Deal Room and eligibility for private gatherings in Abu Dhabi &amp; Riyadh.</p>
-      <div class="entry-tag" data-r>ACE ELITE I</div>
+      <div class="label-eyebrow accent" data-r data-i18n="hero.cardEyebrow">VOTRE ENTRÉE DANS ACE NETWORK</div>
+      <p data-r data-i18n="hero.cardText">ACE Elite I débloque votre premier accès : Member Lounge privé, ACE Deal Room et éligibilité aux rencontres privées à Abu Dhabi &amp; Riyadh.</p>
+      <div class="entry-tag" data-r data-i18n="hero.cardBadge">ACE ELITE I</div>
     </div>
   </section>
 
-  <section class="marquee" aria-label="ACE Network">
-    <div class="marquee-track"><span>AMBITION • CONNECTION • BUSINESS • OPPORTUNITIES • ACE NETWORK • POWER FINDS ITS CIRCLE •  AMBITION • CONNECTION • BUSINESS • OPPORTUNITIES • ACE NETWORK • POWER FINDS ITS CIRCLE •  AMBITION • CONNECTION • BUSINESS • OPPORTUNITIES • ACE NETWORK • POWER FINDS ITS CIRCLE •  </span><span aria-hidden="true">AMBITION • CONNECTION • BUSINESS • OPPORTUNITIES • ACE NETWORK • POWER FINDS ITS CIRCLE •  AMBITION • CONNECTION • BUSINESS • OPPORTUNITIES • ACE NETWORK • POWER FINDS ITS CIRCLE •  AMBITION • CONNECTION • BUSINESS • OPPORTUNITIES • ACE NETWORK • POWER FINDS ITS CIRCLE •  </span></div>
+  <section class="marquee">
+    <div class="marquee-track"><span data-i18n-marquee>AMBITION • CONNEXION • BUSINESS • OPPORTUNITÉS • ACE NETWORK • POWER FINDS ITS CIRCLE •  AMBITION • CONNEXION • BUSINESS • OPPORTUNITÉS • ACE NETWORK • POWER FINDS ITS CIRCLE •  AMBITION • CONNEXION • BUSINESS • OPPORTUNITÉS • ACE NETWORK • POWER FINDS ITS CIRCLE •  </span><span aria-hidden="true" data-i18n-marquee>AMBITION • CONNEXION • BUSINESS • OPPORTUNITÉS • ACE NETWORK • POWER FINDS ITS CIRCLE •  AMBITION • CONNEXION • BUSINESS • OPPORTUNITÉS • ACE NETWORK • POWER FINDS ITS CIRCLE •  AMBITION • CONNEXION • BUSINESS • OPPORTUNITÉS • ACE NETWORK • POWER FINDS ITS CIRCLE •  </span></div>
   </section>
 
   <section class="sec network" id="network" aria-labelledby="network-title">
     <i class="sec-wash" aria-hidden="true"></i>
     <div class="network-grid">
       <div class="network-copy">
-        <div class="label-eyebrow accent" data-r>THE NETWORK</div>
-        <h2 class="display sec-title" id="network-title"><span class="m" data-r="mask"><span>A NETWORK</span></span><span class="m" data-r="mask"><span>OF AMBITION.</span></span></h2>
-        <div class="sec-sub accent" data-r>BUILT TO CONNECT.</div>
-        <p class="sec-lead" data-r>ACE Network is built as a space for exchange between members: each one can introduce themselves, share their needs, offer their services, post opportunities and create useful connections across the Gulf.</p>
-        <a class="link-arrow" href="#gatherings" data-r>DISCOVER THE NETWORK <svg width="14" height="10" viewBox="0 0 14 10" fill="none" aria-hidden="true"><path d="M1 5h12M9 1l4 4-4 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"></path></svg></a>
+        <div class="label-eyebrow accent" data-r data-i18n="network.eyebrow">LE NETWORK</div>
+        <h2 class="display sec-title" id="network-title"><span class="m" data-r="mask"><span data-i18n="network.titleLine1">UN RÉSEAU</span></span><span class="m" data-r="mask"><span data-i18n="network.titleLine2">D’AMBITION.</span></span></h2>
+        <div class="sec-sub accent" data-r data-i18n="network.titleLine3">CONSTRUIT POUR CONNECTER.</div>
+        <p class="sec-lead" data-r data-i18n="network.description">ACE Network est conçu comme un espace d’échange entre membres : chacun peut se présenter, partager ses besoins, proposer ses services, publier des opportunités et créer des connexions utiles à travers le Golfe.</p>
+        <a class="link-arrow" href="#gatherings" data-r><span data-i18n="network.cta">DÉCOUVRIR LE NETWORK</span> <svg width="14" height="10" viewBox="0 0 14 10" fill="none" aria-hidden="true"><path d="M1 5h12M9 1l4 4-4 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"></path></svg></a>
         <ol class="steps">
-          <li data-r><span class="step-n">01</span><h3>CONNECT</h3><p>Meet operators moving forward with the same ambition in Abu Dhabi, Riyadh and beyond.</p></li>
-          <li data-r><span class="step-n">02</span><h3>EXCHANGE</h3><p>Share your contacts, ideas, resources, business needs and Gulf opportunities.</p></li>
-          <li data-r><span class="step-n">03</span><h3>BUILD</h3><p>Turn conversations into relationships, projects, collaborations and real opportunities.</p></li>
+          <li data-r><span class="step-n" data-i18n="network.cards.0.n">01</span><h3 data-i18n="network.cards.0.title">CONNECTER</h3><p data-i18n="network.cards.0.text">Rencontrez des profils qui avancent avec la même ambition à Abu Dhabi, Riyadh et au-delà.</p></li>
+          <li data-r><span class="step-n" data-i18n="network.cards.1.n">02</span><h3 data-i18n="network.cards.1.title">ÉCHANGER</h3><p data-i18n="network.cards.1.text">Partagez vos contacts, idées, ressources, besoins business et opportunités du Golfe.</p></li>
+          <li data-r><span class="step-n" data-i18n="network.cards.2.n">03</span><h3 data-i18n="network.cards.2.title">CONSTRUIRE</h3><p data-i18n="network.cards.2.text">Transformez les conversations en relations, projets, collaborations et opportunités concrètes.</p></li>
         </ol>
       </div>
       <div class="network-media" data-r="img">
         <div class="media-in">
-          <video class="network-film" playsinline preload="none" poster="img/network-poster.webp" aria-label="ACE Network film">
+          <video class="network-film" controls playsinline preload="none" poster="img/network-poster.webp">
             <source src="video/network-film.mp4" type="video/mp4">
           </video>
         </div>
-        <button type="button" class="play" aria-label="Play the ACE Network film"><i aria-hidden="true"></i></button>
+        <button type="button" class="play" tabindex="-1" aria-hidden="true"><i></i></button>
       </div>
     </div>
   </section>
@@ -124,36 +146,36 @@
     <i class="sec-wash" aria-hidden="true"></i>
     <div class="gatherings-head">
       <div>
-        <div class="label-eyebrow accent" data-r>ACE GATHERINGS</div>
-        <h2 class="display sec-title" id="gatherings-title"><span class="m" data-r="mask"><span>WHERE CONNECTIONS</span></span><span class="m" data-r="mask"><span class="accent">BECOME OPPORTUNITIES.</span></span></h2>
+        <div class="label-eyebrow accent" data-r data-i18n="gatherings.eyebrow">ACE GATHERINGS</div>
+        <h2 class="display sec-title" id="gatherings-title"><span class="m" data-r="mask"><span data-i18n="gatherings.titleLine1">LÀ OÙ LES CONNEXIONS</span></span><span class="m" data-r="mask"><span class="accent" data-i18n="gatherings.titleLine2">DEVIENNENT DES OPPORTUNITÉS.</span></span></h2>
       </div>
       <div>
-        <p class="sec-lead" data-r>Private gatherings in Abu Dhabi &amp; Riyadh, venue to be announced. Where curated profiles meet, exchange and open conversations that become real business leverage.</p>
+        <p class="sec-lead" data-r data-i18n="gatherings.description">Des rencontres privées à Abu Dhabi &amp; Riyadh : venue to be announced : où des profils sélectionnés se découvrent, échangent et ouvrent des discussions qui deviennent de vrais leviers business.</p>
         <ul class="tags">
-          <li data-r>CURATED PROFILES</li><li data-r>PRIVATE SETTINGS</li><li data-r>MEANINGFUL EXCHANGES</li><li data-r>CONCRETE LEVERAGE</li>
+          <li data-r data-i18n="gatherings.benefits.0">PROFILS SÉLECTIONNÉS</li><li data-r data-i18n="gatherings.benefits.1">CADRES PRIVÉS</li><li data-r data-i18n="gatherings.benefits.2">ÉCHANGES UTILES</li><li data-r data-i18n="gatherings.benefits.3">LEVIERS CONCRETS</li>
         </ul>
-        <a class="link-arrow" href="#inside" data-r>DISCOVER THE GATHERINGS <svg width="14" height="10" viewBox="0 0 14 10" fill="none" aria-hidden="true"><path d="M1 5h12M9 1l4 4-4 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"></path></svg></a>
+        <a class="link-arrow" href="#inside" data-r><span data-i18n="gatherings.cta">DÉCOUVRIR LES GATHERINGS</span> <svg width="14" height="10" viewBox="0 0 14 10" fill="none" aria-hidden="true"><path d="M1 5h12M9 1l4 4-4 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"></path></svg></a>
       </div>
     </div>
     <div class="gallery">
       <div class="gallery-track">
-        <figure class="g-main" data-r="img"><div class="media-in"><img src="img/gathering-main-1600.webp" srcset="img/gathering-main-800.webp 800w, img/gathering-main-1600.webp 1600w" sizes="(max-width: 860px) 88vw, 56vw" width="1600" height="1067" alt="Private business gathering" loading="lazy" decoding="async"></div></figure>
-        <figure data-r="img"><div class="media-in"><img src="img/gathering-palace-800.webp" srcset="img/gathering-palace-800.webp 800w, img/gathering-palace-1600.webp 1600w" sizes="(max-width: 860px) 70vw, 30vw" width="800" height="533" alt="Gathering 1" loading="lazy" decoding="async"></div></figure>
-        <figure data-r="img"><div class="media-in"><img src="img/gathering-2-800.webp" srcset="img/gathering-2-800.webp 800w, img/gathering-2-1600.webp 1600w" sizes="(max-width: 860px) 70vw, 30vw" width="800" height="533" alt="Gathering 2" loading="lazy" decoding="async"></div></figure>
-        <figure data-r="img"><div class="media-in"><img src="img/gathering-3-800.webp" srcset="img/gathering-3-800.webp 800w, img/gathering-3-1600.webp 1600w" sizes="(max-width: 860px) 70vw, 30vw" width="800" height="533" alt="Gathering 3" loading="lazy" decoding="async"></div></figure>
+        <figure class="g-main" data-r="img"><div class="media-in"><img src="img/gathering-main-1600.webp" srcset="img/gathering-main-800.webp 800w, img/gathering-main-1600.webp 1600w" sizes="(max-width: 860px) 88vw, 56vw" width="1600" height="1067" alt="Rencontre business privée" data-i18n-attr="alt:gatherings.mainAlt" loading="lazy" decoding="async"></div></figure>
+        <figure data-r="img"><div class="media-in"><img src="img/gathering-palace-800.webp" srcset="img/gathering-palace-800.webp 800w, img/gathering-palace-1600.webp 1600w" sizes="(max-width: 860px) 70vw, 30vw" width="800" height="533" alt="Gathering 1" data-i18n-attr="alt:gatherings.thumbAlt| 1" loading="lazy" decoding="async"></div></figure>
+        <figure data-r="img"><div class="media-in"><img src="img/gathering-2-800.webp" srcset="img/gathering-2-800.webp 800w, img/gathering-2-1600.webp 1600w" sizes="(max-width: 860px) 70vw, 30vw" width="800" height="533" alt="Gathering 2" data-i18n-attr="alt:gatherings.thumbAlt| 2" loading="lazy" decoding="async"></div></figure>
+        <figure data-r="img"><div class="media-in"><img src="img/gathering-3-800.webp" srcset="img/gathering-3-800.webp 800w, img/gathering-3-1600.webp 1600w" sizes="(max-width: 860px) 70vw, 30vw" width="800" height="533" alt="Gathering 3" data-i18n-attr="alt:gatherings.thumbAlt| 3" loading="lazy" decoding="async"></div></figure>
       </div>
     </div>
   </section>
 
   <section class="sec inside" id="inside" aria-labelledby="inside-title">
     <i class="sec-wash" aria-hidden="true"></i>
-    <div class="label-eyebrow accent" data-r>INSIDE THE CIRCLE</div>
-    <h2 class="display sec-title" id="inside-title"><span class="m" data-r="mask"><span>WHAT YOUR ACCESS</span></span><span class="m" data-r="mask"><span class="accent">ACTUALLY UNLOCKS.</span></span></h2>
-    <p class="sec-lead" data-r>Your access brings you into a private organisation of entrepreneurs, built to connect the right people and generate real value between members across the Middle East.</p>
-    <div class="label-eyebrow inside-get" data-r>WHAT YOU GET</div>
+    <div class="label-eyebrow accent" data-r data-i18n="access.eyebrow">AU CŒUR DU CERCLE</div>
+    <h2 class="display sec-title" id="inside-title"><span class="m" data-r="mask"><span data-i18n="access.titleLine1">CE QUE VOTRE ACCÈS</span></span><span class="m" data-r="mask"><span class="accent" data-i18n="access.titleLine2">DÉBLOQUE RÉELLEMENT.</span></span></h2>
+    <p class="sec-lead" data-r data-i18n="access.intro">Votre accès vous intègre au sein d'une organisation privée d'entrepreneurs, construite pour connecter les bonnes personnes et générer de la valeur réelle entre ses membres au Moyen-Orient.</p>
+    <div class="label-eyebrow inside-get" data-r data-i18n="access.tiersHeading">CE QUE VOUS OBTENEZ</div>
   </section>
 
-  <section class="cards" id="circle" data-cards aria-label="Inside the circle: what you get">
+  <section class="cards" id="circle" data-cards>
     <div class="cards-pin">
       <div class="washes" aria-hidden="true"><i class="wash" data-wash="0"></i><i class="wash" data-wash="1"></i><i class="wash" data-wash="2"></i></div>
       <div class="ghost-words" aria-hidden="true">
@@ -163,7 +185,7 @@
       <div class="cards-scene">
         <!-- SIGNATURE -->
         <div class="card-slot" data-slot="0">
-          <a class="card" data-tier="signature" href="https://buy.stripe.com/dRm7sE0b72Qk0qy89NcV200" target="_blank" rel="noopener noreferrer" aria-label="GET SIGNATURE ACCESS">
+          <div class="card" data-tier="signature" role="img" aria-label="Signature card">
             <div class="face front">
               <div class="tex"></div>
               <div class="sheen"><i></i></div><div class="sweep"><i></i></div><div class="shade"></div>
@@ -173,11 +195,11 @@
               <div class="sheen"><i></i></div><div class="sweep"><i></i></div><div class="shade"></div>
             </div>
             <i class="edge l"></i><i class="edge r"></i><i class="edge t"></i><i class="edge b"></i>
-          </a>
+          </div>
         </div>
         <!-- CIRCLE -->
         <div class="card-slot" data-slot="1">
-          <a class="card" data-tier="circle" href="https://buy.stripe.com/3cIaEQ8HD0Ic3CK1LpcV201" target="_blank" rel="noopener noreferrer" aria-label="GET CIRCLE ACCESS">
+          <div class="card" data-tier="circle" role="img" aria-label="Circle card">
             <div class="face front">
               <div class="tex"></div>
               <div class="sheen"><i></i></div><div class="sweep"><i></i></div><div class="shade"></div>
@@ -187,11 +209,11 @@
               <div class="sheen"><i></i></div><div class="sweep"><i></i></div><div class="shade"></div>
             </div>
             <i class="edge l"></i><i class="edge r"></i><i class="edge t"></i><i class="edge b"></i>
-          </a>
+          </div>
         </div>
         <!-- VIP -->
         <div class="card-slot" data-slot="2">
-          <a class="card" data-tier="vip" href="https://www.acesociety.online/vip-application" aria-label="APPLY FOR VIP ACCESS">
+          <div class="card" data-tier="vip" role="img" aria-label="VIP card">
             <div class="face front">
               <div class="tex"></div>
               <div class="sheen"><i></i></div><div class="sweep"><i></i></div><div class="shade"></div>
@@ -201,7 +223,7 @@
               <div class="sheen"><i></i></div><div class="sweep"><i></i></div><div class="shade"></div>
             </div>
             <i class="edge l"></i><i class="edge r"></i><i class="edge t"></i><i class="edge b"></i>
-          </a>
+          </div>
         </div>
       </div>
 
@@ -209,13 +231,13 @@
         <article class="panel" data-panel="0" aria-labelledby="t-signature">
           <div class="panel-inner">
             <div class="label-eyebrow accent" data-line>01 : SIGNATURE</div>
-            <h3 class="display panel-title" id="t-signature" data-line="mask"><span class="mask-in">Signature</span></h3>
-            <div class="display price" data-line="mask"><span class="mask-in">3,500 AED</span></div>
+            <h3 class="display panel-title" id="t-signature" data-line="mask"><span class="mask-in" data-i18n="access.tiers.0.name">Signature</span></h3>
+            <div class="display price" data-line="mask"><span class="mask-in" data-i18n-same="access.tiers.0.price">3,500 AED</span></div>
             <ul class="items">
-              <li data-line data-item="signature"><span>ACE Membership Kit: metal card, signature pen and ACE notebook delivered to your address</span></li>
-              <li data-line data-item="signature"><span>Signature Member Lounge: exchange directly with members and build business connections across the Gulf</span></li>
-              <li data-line data-item="signature"><span>ACE Deal Room: integrated into the Signature Member Lounge, a dedicated space where members share business opportunities, seek strategic partners and access deals before they reach the market</span></li>
-              <li data-line data-item="signature"><span>ACE Directory: private members directory sorted by sector and country, to identify and contact the right profiles in the network</span></li>
+              <li data-line data-item="signature"><span data-i18n="access.tiers.0.features.0">ACE Membership Kit : carte métal, stylo signature et carnet ACE livrés à votre adresse</span></li>
+              <li data-line data-item="signature"><span data-i18n="access.tiers.0.features.1">Signature Member Lounge : échangez directement avec les membres et construisez des connexions business à travers le Golfe</span></li>
+              <li data-line data-item="signature"><span data-i18n="access.tiers.0.features.2">ACE Deal Room : intégré au Signature Member Lounge, un espace dédié où les membres partagent leurs opportunités business, recherchent des partenaires stratégiques et accèdent à des deals avant qu'ils n'atteignent le marché</span></li>
+              <li data-line data-item="signature"><span data-i18n="access.tiers.0.features.3">ACE Directory : annuaire privé des membres classé par secteur et pays, pour identifier et contacter les bons profils dans le network</span></li>
             </ul>
           </div>
         </article>
@@ -223,13 +245,13 @@
         <article class="panel" data-panel="1" aria-labelledby="t-circle">
           <div class="panel-inner">
             <div class="label-eyebrow accent" data-line>02 : CIRCLE</div>
-            <h3 class="display panel-title" id="t-circle" data-line="mask"><span class="mask-in">Circle</span></h3>
-            <div class="display price" data-line="mask"><span class="mask-in">7,900 AED</span></div>
+            <h3 class="display panel-title" id="t-circle" data-line="mask"><span class="mask-in" data-i18n="access.tiers.1.name">Circle</span></h3>
+            <div class="display price" data-line="mask"><span class="mask-in" data-i18n-same="access.tiers.1.price">7,900 AED</span></div>
             <ul class="items">
-              <li data-line data-item="circle"><span>Everything in Signature +</span></li>
-              <li data-line data-item="circle"><span>Circle Member Lounge: exchange with Circle members and build business connections across the Gulf</span></li>
-              <li data-line data-item="circle"><span>ACE Spotlight: the most promising projects and opportunities from the Circle are selected and presented to VIP members, giving you direct access to the most influential investors and profiles in the network</span></li>
-              <li data-line data-item="circle"><span>ACE Private Sessions: monthly private calls with Gulf sector experts</span></li>
+              <li data-line data-item="circle"><span data-i18n="access.tiers.1.features.0">Tout Signature +</span></li>
+              <li data-line data-item="circle"><span data-i18n="access.tiers.1.features.1">Circle Member Lounge : échangez avec les membres Circle et construisez des connexions business à travers le Golfe</span></li>
+              <li data-line data-item="circle"><span data-i18n="access.tiers.1.features.2">ACE Spotlight : les projets et opportunités les plus prometteurs du Circle sont sélectionnés et présentés aux membres VIP, vous donnant un accès direct aux investisseurs et profils les plus influents du network</span></li>
+              <li data-line data-item="circle"><span data-i18n="access.tiers.1.features.3">ACE Private Sessions : calls mensuels privés avec des experts sectoriels du Golfe</span></li>
             </ul>
           </div>
         </article>
@@ -237,15 +259,15 @@
         <article class="panel" data-panel="2" aria-labelledby="t-vip">
           <div class="panel-inner">
             <div class="label-eyebrow accent" data-line>03 : VIP</div>
-            <h3 class="display panel-title" id="t-vip" data-line="mask"><span class="mask-in">VIP</span></h3>
-            <div class="display price" data-line="mask"><span class="mask-in">25,000 AED</span></div>
+            <h3 class="display panel-title" id="t-vip" data-line="mask"><span class="mask-in" data-i18n="access.tiers.2.name">VIP</span></h3>
+            <div class="display price" data-line="mask"><span class="mask-in" data-i18n-same="access.tiers.2.price">25,000 AED</span></div>
             <ul class="items">
-              <li data-line data-item="vip"><span>Everything in Circle, except the ACE Directory: VIP profiles remain private and unlisted</span></li>
-              <li data-line data-item="vip"><span>VIP Member Lounge: a closed, exclusive space reserved for the 300 VIP members only</span></li>
-              <li data-line data-item="vip"><span>ACE Select: receive the most promising opportunities selected from within the Circle, and contact project leaders directly that match your objectives</span></li>
-              <li data-line data-item="vip"><span>ACE Private Desk: personalised introductions between compatible profiles (2-3 intros per quarter)</span></li>
-              <li data-line data-item="vip"><span>ACE Gatherings Abu Dhabi &amp; Riyadh: VIP only, alcohol-free</span></li>
-              <li data-line data-item="vip"><span>Direct access to the founder</span></li>
+              <li data-line data-item="vip"><span data-i18n="access.tiers.2.features.0">Tout Circle, à l'exception de l'ACE Directory : les profils VIP restent privés et non référencés</span></li>
+              <li data-line data-item="vip"><span data-i18n="access.tiers.2.features.1">VIP Member Lounge : un espace fermé et exclusif réservé aux 300 membres VIP uniquement</span></li>
+              <li data-line data-item="vip"><span data-i18n="access.tiers.2.features.2">ACE Select : recevez les opportunités les plus prometteuses sélectionnées au sein du Circle, et contactez directement les porteurs de projet qui correspondent à vos objectifs</span></li>
+              <li data-line data-item="vip"><span data-i18n="access.tiers.2.features.3">ACE Private Desk : introductions personnalisées entre profils compatibles (2-3 intros/trimestre)</span></li>
+              <li data-line data-item="vip"><span data-i18n="access.tiers.2.features.4">ACE Gatherings Abu Dhabi &amp; Riyadh : VIP only, sans alcool</span></li>
+              <li data-line data-item="vip"><span data-i18n="access.tiers.2.features.5">Accès direct au fondateur</span></li>
             </ul>
           </div>
         </article>
@@ -261,144 +283,144 @@
     <i class="sec-wash" aria-hidden="true"></i>
     <div class="access-crest" aria-hidden="true"><img src="img/ace-crest-gold-720.webp" width="720" height="720" alt="" loading="lazy" decoding="async"></div>
     <div class="access-head">
-      <div class="label-eyebrow accent" data-r>ACE ELITE I</div>
-      <h2 class="display sec-title" id="access-title"><span class="m" data-r="mask"><span>CHOOSE YOUR</span></span><span class="m" data-r="mask"><span class="accent">ACCESS.</span></span></h2>
-      <p class="sec-lead" data-r>ACE Elite I opens the first ACE Society access for Abu Dhabi &amp; Riyadh.</p>
+      <div class="label-eyebrow accent" data-r data-i18n="accessTiers.eyebrow">ACE ELITE I</div>
+      <h2 class="display sec-title" id="access-title"><span class="m" data-r="mask"><span data-i18n="accessTiers.titleLeft">CHOISIS TON</span></span><span class="m" data-r="mask"><span class="accent" data-i18n="accessTiers.titleAccent">ACCÈS.</span></span></h2>
+      <p class="sec-lead" data-r data-i18n="accessTiers.intro">ACE Elite I ouvre les premiers accès à ACE Society pour Abu Dhabi &amp; Riyadh.</p>
     </div>
     <div class="tiers">
         <article class="tier tier-signature" data-r="tier">
           <img class="tier-card" src="img/face-signature-800.webp" width="800" height="504" alt="" loading="lazy" decoding="async">
           <div class="label-eyebrow accent">01 : SIGNATURE ACCESS</div>
-          <h3 class="display tier-name">Signature Access</h3>
-          <div class="display tier-price">3,500 AED</div>
-          <p>The founding access to the ACE Society circle. For ambitious entrepreneurs who want to join a structured Middle East network and accelerate their trajectory.</p>
-          <a class="btn-outline" href="https://buy.stripe.com/dRm7sE0b72Qk0qy89NcV200" target="_blank" rel="noopener noreferrer">GET SIGNATURE ACCESS</a>
+          <h3 class="display tier-name" data-i18n="accessTiers.tiers.0.name">Signature Access</h3>
+          <div class="display tier-price" data-i18n-same="access.tiers.0.price">3,500 AED</div>
+          <p data-i18n="accessTiers.tiers.0.description">L'accès fondateur au cercle ACE Society. Pour les entrepreneurs ambitieux qui souhaitent intégrer un réseau structuré au Moyen-Orient et accélérer leur trajectoire.</p>
+          <a class="btn-outline" href="https://buy.stripe.com/dRm7sE0b72Qk0qy89NcV200" target="_blank" rel="noopener noreferrer" data-i18n="accessTiers.tiers.0.cta">Obtenir Signature Access</a>
         </article>
         <article class="tier tier-circle" data-r="tier">
           <img class="tier-card" src="img/face-circle-800.webp" width="800" height="504" alt="" loading="lazy" decoding="async">
           <div class="label-eyebrow accent">02 : CIRCLE ACCESS</div>
-          <h3 class="display tier-name">Circle Access</h3>
-          <div class="display tier-price">7,900 AED</div>
-          <p>For entrepreneurs whose project is launched and who want to reach the next level through the right Gulf connections and private sessions with market experts.</p>
-          <a class="btn-outline" href="https://buy.stripe.com/3cIaEQ8HD0Ic3CK1LpcV201" target="_blank" rel="noopener noreferrer">GET CIRCLE ACCESS</a>
+          <h3 class="display tier-name" data-i18n="accessTiers.tiers.1.name">Circle Access</h3>
+          <div class="display tier-price" data-i18n-same="access.tiers.1.price">7,900 AED</div>
+          <p data-i18n="accessTiers.tiers.1.description">Pour les entrepreneurs dont le projet est lancé et qui cherchent à franchir un palier grâce aux bonnes connexions dans le Golfe et à des sessions privées avec des experts du marché.</p>
+          <a class="btn-outline" href="https://buy.stripe.com/3cIaEQ8HD0Ic3CK1LpcV201" target="_blank" rel="noopener noreferrer" data-i18n="accessTiers.tiers.1.cta">Obtenir Circle Access</a>
         </article>
         <article class="tier tier-vip" data-r="tier">
           <img class="tier-card" src="img/face-vip-800.webp" width="800" height="504" alt="" loading="lazy" decoding="async">
           <div class="label-eyebrow accent">03 : VIP ACCESS</div>
-          <h3 class="display tier-name">VIP Access</h3>
-          <div class="display tier-price">25,000 AED</div>
-          <p>The most selective tier of ACE Society. Designed for investors, public figures and large-scale project leaders. VIP Access requires prior application and manual validation before any payment.</p>
-          <a class="btn-cream" href="https://www.acesociety.online/vip-application">APPLY FOR VIP ACCESS</a>
+          <h3 class="display tier-name" data-i18n="accessTiers.tiers.2.name">VIP Access</h3>
+          <div class="display tier-price" data-i18n-same="access.tiers.2.price">25,000 AED</div>
+          <p data-i18n="accessTiers.tiers.2.description">L'accès le plus sélectif d'ACE Society. Conçu pour les investisseurs, personnalités et porteurs de projets à forte envergure. L'accès VIP est soumis à candidature préalable et validation manuelle avant tout paiement.</p>
+          <a class="btn-cream" href="https://www.acesociety.online/vip-application" data-i18n="accessTiers.tiers.2.cta">Candidater au VIP Access</a>
         </article>
     </div>
   </section>
 
   <section class="sec how" id="how-it-works" aria-labelledby="how-title">
-    <div class="label-eyebrow" data-r>HOW IT WORKS</div>
-    <h2 class="display sec-title" id="how-title"><span class="m" data-r="mask"><span>SIMPLE. SELECTIVE. STRUCTURED.</span></span></h2>
+    <div class="label-eyebrow" data-r data-i18n="howItWorks.eyebrow">COMMENT ÇA MARCHE</div>
+    <h2 class="display sec-title" id="how-title"><span class="m" data-r="mask"><span data-i18n="howItWorks.title">SIMPLE. SÉLECTIF. STRUCTURÉ.</span></span></h2>
     <ol class="how-steps">
-      <li data-r><span class="how-n">01</span><h3>SECURE YOUR ACCESS</h3><p>Reserve your place in ACE Elite I and join the founding selection of the network. A closed circle of investors, founders and operators across the Gulf. Entry is limited and by tier.</p></li>
-      <li data-r><span class="how-n">02</span><h3>ENTER THE CIRCLE</h3><p>Access your private Member Lounge. The ACE Deal Room: source opportunities brought by the circle, before the market. The ACE Directory: find the partners or services you need directly within the network.</p></li>
-      <li data-r><span class="how-n">03</span><h3>TURN ACCESS INTO LEVERAGE</h3><p>Turn connections into partnerships, deals and real business across the Gulf.</p></li>
+      <li data-r><span class="how-n" data-i18n="howItWorks.steps.0.n">01</span><h3 data-i18n="howItWorks.steps.0.title">SÉCURISEZ VOTRE ACCÈS</h3><p data-i18n="howItWorks.steps.0.text">Réservez votre place dans ACE Elite I et rejoignez la sélection fondatrice du network. Un cercle fermé d'investisseurs, de fondateurs et d'opérateurs à travers le Golfe. L'entrée est limitée et par tier.</p></li>
+      <li data-r><span class="how-n" data-i18n="howItWorks.steps.1.n">02</span><h3 data-i18n="howItWorks.steps.1.title">ENTREZ DANS LE CERCLE</h3><p data-i18n="howItWorks.steps.1.text">Accédez à votre Member Lounge privé. ACE Deal Room : sourcez les opportunités apportées par le cercle, avant le marché. ACE Directory : trouvez les partenaires ou services dont vous avez besoin directement au sein du network.</p></li>
+      <li data-r><span class="how-n" data-i18n="howItWorks.steps.2.n">03</span><h3 data-i18n="howItWorks.steps.2.title">TRANSFORMEZ L'ACCÈS EN LEVIER</h3><p data-i18n="howItWorks.steps.2.text">Transformez les connexions en partenariats, en deals et en business réel à travers le Golfe.</p></li>
     </ol>
   </section>
 
   <section class="sec faq" id="faq" aria-labelledby="faq-title">
     <i class="sec-wash" aria-hidden="true"></i>
     <div class="faq-head">
-      <div class="label-eyebrow accent" data-r>FAQ</div>
-      <h2 class="display sec-title" id="faq-title"><span class="m" data-r="mask"><span>FREQUENTLY ASKED</span></span><span class="m" data-r="mask"><span>QUESTIONS.</span></span></h2>
+      <div class="label-eyebrow accent" data-r data-i18n="faq.eyebrow">FAQ</div>
+      <h2 class="display sec-title" id="faq-title"><span class="m" data-r="mask"><span data-i18n="faq.title">QUESTIONS FRÉQUENTES.</span></span></h2>
     </div>
     <div class="faq-list">
         <div class="faq-item" data-r>
-          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b1" aria-expanded="false" aria-controls="faq-p1"><span>What is ACE Society?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
-          <div class="faq-panel" id="faq-p1" role="region" aria-labelledby="faq-b1"><div class="faq-panel-in"><p>ACE Society is a private membership network built for investors, entrepreneurs and high-level operators across the Gulf. Members gain access to a curated circle where opportunities circulate before they reach the market, strategic connections are made, and business gets done.</p></div></div>
+          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b1" aria-expanded="false" aria-controls="faq-p1"><span data-i18n="faq.items.0.q">Qu'est-ce que ACE Society ?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
+          <div class="faq-panel" id="faq-p1" role="region" aria-labelledby="faq-b1"><div class="faq-panel-in"><p data-i18n="faq.items.0.a">ACE Society est un réseau privé d'adhésion conçu pour les investisseurs, les entrepreneurs et les profils business de haut niveau à travers le Golfe. Les membres accèdent à un cercle sélectionné où les opportunités circulent avant d'atteindre le marché, où les connexions stratégiques se créent et où le business se conclut.</p></div></div>
         </div>
         <div class="faq-item" data-r>
-          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b2" aria-expanded="false" aria-controls="faq-p2"><span>Who is ACE Society designed for?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
-          <div class="faq-panel" id="faq-p2" role="region" aria-labelledby="faq-b2"><div class="faq-panel-in"><p>ACE Society is designed for ambitious professionals who are already moving: investors, founders, business leaders and high-profile individuals based in or connected to the Gulf who understand the value of the right network.</p></div></div>
+          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b2" aria-expanded="false" aria-controls="faq-p2"><span data-i18n="faq.items.1.q">À qui s'adresse ACE Society ?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
+          <div class="faq-panel" id="faq-p2" role="region" aria-labelledby="faq-b2"><div class="faq-panel-in"><p data-i18n="faq.items.1.a">ACE Society s'adresse aux professionnels ambitieux déjà en mouvement : investisseurs, fondateurs, dirigeants business et personnalités basés dans le Golfe ou connectés à son écosystème, qui comprennent la valeur du bon réseau.</p></div></div>
         </div>
         <div class="faq-item" data-r>
-          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b3" aria-expanded="false" aria-controls="faq-p3"><span>What is the difference between Signature, Circle and VIP?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
-          <div class="faq-panel" id="faq-p3" role="region" aria-labelledby="faq-b3"><div class="faq-panel-in"><p>Signature gives you access to the private ACE circle, the Deal Room and the Member Directory. Circle unlocks ACE Spotlight: your most promising opportunities are selected and presented directly to VIP members. VIP is the most selective tier: through ACE Select, the best opportunities from the Circle come directly to you, alongside personalised introductions via ACE Private Desk and exclusive Gatherings in Abu Dhabi &amp; Riyadh reserved for VIP members only.</p></div></div>
+          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b3" aria-expanded="false" aria-controls="faq-p3"><span data-i18n="faq.items.2.q">Quelle est la différence entre Signature, Circle et VIP ?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
+          <div class="faq-panel" id="faq-p3" role="region" aria-labelledby="faq-b3"><div class="faq-panel-in"><p data-i18n="faq.items.2.a">Signature vous donne accès au cercle privé ACE, à la Deal Room et au Member Directory. Circle débloque ACE Spotlight : vos opportunités les plus prometteuses sont sélectionnées et présentées directement aux membres VIP. VIP est le tier le plus sélectif : via ACE Select, les meilleures opportunités du Circle vous parviennent directement, accompagnées d'introductions personnalisées via ACE Private Desk et de Gatherings exclusifs à Abu Dhabi &amp; Riyadh réservés aux membres VIP uniquement.</p></div></div>
         </div>
         <div class="faq-item" data-r>
-          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b4" aria-expanded="false" aria-controls="faq-p4"><span>How many memberships are available for ACE Elite I?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
-          <div class="faq-panel" id="faq-p4" role="region" aria-labelledby="faq-b4"><div class="faq-panel-in"><p>ACE Elite I opens 2,500 memberships across three tiers: 1,500 Signature, 700 Circle and 300 VIP. Once closed, access shuts down until the next opening.</p></div></div>
+          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b4" aria-expanded="false" aria-controls="faq-p4"><span data-i18n="faq.items.3.q">Combien de membres sont disponibles pour ACE Elite I ?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
+          <div class="faq-panel" id="faq-p4" role="region" aria-labelledby="faq-b4"><div class="faq-panel-in"><p data-i18n="faq.items.3.a">ACE Elite I ouvre 2,500 adhésions réparties sur trois tiers : 1,500 Signature, 700 Circle et 300 VIP. Une fois clôturé, l'accès se ferme jusqu'à la prochaine ouverture.</p></div></div>
         </div>
         <div class="faq-item" data-r>
-          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b5" aria-expanded="false" aria-controls="faq-p5"><span>Is ACE Society available internationally or only in the Gulf?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
-          <div class="faq-panel" id="faq-p5" role="region" aria-labelledby="faq-b5"><div class="faq-panel-in"><p>ACE Elite I is launching across the Gulf, with a primary focus on Abu Dhabi and Riyadh. Members based outside the Gulf are welcome to join. The network is designed for ambitious profiles connected to the Gulf ecosystem, regardless of where they are based.</p></div></div>
+          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b5" aria-expanded="false" aria-controls="faq-p5"><span data-i18n="faq.items.4.q">ACE Society est-il accessible à l'international ou uniquement dans le Golfe ?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
+          <div class="faq-panel" id="faq-p5" role="region" aria-labelledby="faq-b5"><div class="faq-panel-in"><p data-i18n="faq.items.4.a">ACE Elite I se lance à travers le Golfe, avec un focus principal sur Abu Dhabi et Riyadh. Les membres basés hors du Golfe sont les bienvenus : le network est conçu pour les profils ambitieux connectés à l'écosystème du Golfe, peu importe où ils se trouvent.</p></div></div>
         </div>
         <div class="faq-item" data-r>
-          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b6" aria-expanded="false" aria-controls="faq-p6"><span>How do I secure my access?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
-          <div class="faq-panel" id="faq-p6" role="region" aria-labelledby="faq-b6"><div class="faq-panel-in"><p>Select your tier on the Access page and complete your payment. For Signature and Circle, access is confirmed immediately after payment. For VIP, you must first submit a candidacy form. Payment is only requested upon acceptance.</p></div></div>
+          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b6" aria-expanded="false" aria-controls="faq-p6"><span data-i18n="faq.items.5.q">Comment sécuriser mon accès ?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
+          <div class="faq-panel" id="faq-p6" role="region" aria-labelledby="faq-b6"><div class="faq-panel-in"><p data-i18n="faq.items.5.a">Sélectionnez votre tier sur la page Access et finalisez votre paiement. Pour Signature et Circle, l'accès est confirmé immédiatement après paiement. Pour VIP, vous devez d'abord soumettre un formulaire de candidature : le paiement n'est demandé qu'après acceptation.</p></div></div>
         </div>
         <div class="faq-item" data-r>
-          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b7" aria-expanded="false" aria-controls="faq-p7"><span>How does the VIP application process work?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
-          <div class="faq-panel" id="faq-p7" role="region" aria-labelledby="faq-b7"><div class="faq-panel-in"><p>Submit your VIP candidacy form directly on the site. The ACE team reviews your profile manually. If accepted, you will receive an invitation to complete your registration. No payment is requested before validation.</p></div></div>
+          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b7" aria-expanded="false" aria-controls="faq-p7"><span data-i18n="faq.items.6.q">Comment fonctionne le processus de candidature VIP ?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
+          <div class="faq-panel" id="faq-p7" role="region" aria-labelledby="faq-b7"><div class="faq-panel-in"><p data-i18n="faq.items.6.a">Soumettez votre formulaire de candidature VIP directement sur le site. L'équipe ACE examine votre profil manuellement. Si vous êtes accepté, vous recevrez une invitation à finaliser votre inscription. Aucun paiement n'est exigé avant validation.</p></div></div>
         </div>
         <div class="faq-item" data-r>
-          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b8" aria-expanded="false" aria-controls="faq-p8"><span>When will members get access to the network?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
-          <div class="faq-panel" id="faq-p8" role="region" aria-labelledby="faq-b8"><div class="faq-panel-in"><p>Your ACE Membership Kit will be shipped after ACE Elite I closes. Network access (Member Lounge, Deal Room, Directory and all tier-specific features) is activated at the same time, so the entire first selection enters ACE Society together.</p></div></div>
+          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b8" aria-expanded="false" aria-controls="faq-p8"><span data-i18n="faq.items.7.q">Quand les membres auront-ils accès au network ?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
+          <div class="faq-panel" id="faq-p8" role="region" aria-labelledby="faq-b8"><div class="faq-panel-in"><p data-i18n="faq.items.7.a">Votre ACE Membership Kit sera expédié après la clôture de ACE Elite I. L'accès au network : Member Lounge, Deal Room, Directory et toutes les fonctionnalités spécifiques au tier : est activé au même moment, afin que toute la première sélection intègre ACE Society ensemble.</p></div></div>
         </div>
         <div class="faq-item" data-r>
-          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b9" aria-expanded="false" aria-controls="faq-p9"><span>Is my membership refundable?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
-          <div class="faq-panel" id="faq-p9" role="region" aria-labelledby="faq-b9"><div class="faq-panel-in"><p>Memberships are non-refundable once confirmed. In the event of a technical error or duplicate payment, contact us at <a href="mailto:contact@acesociety.online">contact@acesociety.online</a> and we will resolve it immediately.</p></div></div>
+          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b9" aria-expanded="false" aria-controls="faq-p9"><span data-i18n="faq.items.8.q">Mon adhésion est-elle remboursable ?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
+          <div class="faq-panel" id="faq-p9" role="region" aria-labelledby="faq-b9"><div class="faq-panel-in"><p data-i18n="faq.items.8.a">Les adhésions ne sont pas remboursables une fois confirmées. En cas d'erreur technique ou de double paiement, contactez-nous à contact@acesociety.online et nous résoudrons cela immédiatement.</p></div></div>
         </div>
         <div class="faq-item" data-r>
-          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b10" aria-expanded="false" aria-controls="faq-p10"><span>What is the Member Lounge?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
-          <div class="faq-panel" id="faq-p10" role="region" aria-labelledby="faq-b10"><div class="faq-panel-in"><p>Each tier has its own private Member Lounge: Signature, Circle and VIP. It is the core space of the network where members introduce themselves, exchange directly and build business connections across the Gulf. VIP members have their own closed lounge, separate from all other tiers.</p></div></div>
+          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b10" aria-expanded="false" aria-controls="faq-p10"><span data-i18n="faq.items.9.q">Qu'est-ce que le Member Lounge ?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
+          <div class="faq-panel" id="faq-p10" role="region" aria-labelledby="faq-b10"><div class="faq-panel-in"><p data-i18n="faq.items.9.a">Chaque tier dispose de son propre Member Lounge privé : Signature, Circle et VIP. C'est l'espace central du network où les membres se présentent, échangent directement et construisent des connexions business à travers le Golfe. Les membres VIP disposent de leur propre lounge fermé, séparé de tous les autres tiers.</p></div></div>
         </div>
         <div class="faq-item" data-r>
-          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b11" aria-expanded="false" aria-controls="faq-p11"><span>What is the ACE Deal Room?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
-          <div class="faq-panel" id="faq-p11" role="region" aria-labelledby="faq-b11"><div class="faq-panel-in"><p>The ACE Deal Room is a dedicated space within each Member Lounge where members share business opportunities, search for strategic partners and access deals before they reach the market.</p></div></div>
+          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b11" aria-expanded="false" aria-controls="faq-p11"><span data-i18n="faq.items.10.q">Qu'est-ce que la ACE Deal Room ?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
+          <div class="faq-panel" id="faq-p11" role="region" aria-labelledby="faq-b11"><div class="faq-panel-in"><p data-i18n="faq.items.10.a">La ACE Deal Room est un espace dédié au sein de chaque Member Lounge où les membres partagent des opportunités business, recherchent des partenaires stratégiques et accèdent à des deals avant qu'ils n'atteignent le marché.</p></div></div>
         </div>
         <div class="faq-item" data-r>
-          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b12" aria-expanded="false" aria-controls="faq-p12"><span>What is ACE Spotlight?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
-          <div class="faq-panel" id="faq-p12" role="region" aria-labelledby="faq-b12"><div class="faq-panel-in"><p>ACE Spotlight is exclusive to Circle members. The most promising opportunities and projects submitted within the Circle are selected by the ACE team and presented directly to VIP members, giving Circle members direct visibility with the most influential investors and profiles in the network.</p></div></div>
+          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b12" aria-expanded="false" aria-controls="faq-p12"><span data-i18n="faq.items.11.q">Qu'est-ce que ACE Spotlight ?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
+          <div class="faq-panel" id="faq-p12" role="region" aria-labelledby="faq-b12"><div class="faq-panel-in"><p data-i18n="faq.items.11.a">ACE Spotlight est exclusif aux membres Circle. Les opportunités et projets les plus prometteurs soumis au sein du Circle sont sélectionnés par l'équipe ACE et présentés directement aux membres VIP : offrant aux membres Circle une visibilité directe auprès des investisseurs et profils les plus influents du network.</p></div></div>
         </div>
         <div class="faq-item" data-r>
-          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b13" aria-expanded="false" aria-controls="faq-p13"><span>What is ACE Select?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
-          <div class="faq-panel" id="faq-p13" role="region" aria-labelledby="faq-b13"><div class="faq-panel-in"><p>ACE Select is exclusive to VIP members. The best opportunities sourced directly from the Circle come to you, allowing you to identify and connect with the most promising projects and profiles in the network.</p></div></div>
+          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b13" aria-expanded="false" aria-controls="faq-p13"><span data-i18n="faq.items.12.q">Qu'est-ce que ACE Select ?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
+          <div class="faq-panel" id="faq-p13" role="region" aria-labelledby="faq-b13"><div class="faq-panel-in"><p data-i18n="faq.items.12.a">ACE Select est exclusif aux membres VIP. Les meilleures opportunités sourcées directement depuis le Circle vous parviennent : vous permettant d'identifier et de connecter avec les projets et profils les plus prometteurs du network.</p></div></div>
         </div>
         <div class="faq-item" data-r>
-          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b14" aria-expanded="false" aria-controls="faq-p14"><span>What is the ACE Directory?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
-          <div class="faq-panel" id="faq-p14" role="region" aria-labelledby="faq-b14"><div class="faq-panel-in"><p>The ACE Directory is a private members-only directory organised by sector and country. It allows members to identify and contact the right profiles within the network. VIP members are not listed in the Directory. Their profiles remain private and unreferenced.</p></div></div>
+          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b14" aria-expanded="false" aria-controls="faq-p14"><span data-i18n="faq.items.13.q">Qu'est-ce que le ACE Directory ?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
+          <div class="faq-panel" id="faq-p14" role="region" aria-labelledby="faq-b14"><div class="faq-panel-in"><p data-i18n="faq.items.13.a">Le ACE Directory est un annuaire privé réservé aux membres, organisé par secteur et par pays. Il permet aux membres d'identifier et de contacter les bons profils au sein du network. Les membres VIP ne sont pas listés dans le Directory : leurs profils restent privés et non référencés.</p></div></div>
         </div>
         <div class="faq-item" data-r>
-          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b15" aria-expanded="false" aria-controls="faq-p15"><span>What are ACE Private Sessions?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
-          <div class="faq-panel" id="faq-p15" role="region" aria-labelledby="faq-b15"><div class="faq-panel-in"><p>ACE Private Sessions are monthly private calls reserved for Circle and VIP members with Gulf sector experts. Each session is closed, focused and limited in attendance.</p></div></div>
+          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b15" aria-expanded="false" aria-controls="faq-p15"><span data-i18n="faq.items.14.q">Qu'est-ce que les ACE Private Sessions ?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
+          <div class="faq-panel" id="faq-p15" role="region" aria-labelledby="faq-b15"><div class="faq-panel-in"><p data-i18n="faq.items.14.a">Les ACE Private Sessions sont des calls privés mensuels réservés aux membres Circle et VIP avec des experts sectoriels du Golfe. Chaque session est fermée, ciblée et limitée en nombre de participants.</p></div></div>
         </div>
         <div class="faq-item" data-r>
-          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b16" aria-expanded="false" aria-controls="faq-p16"><span>What is ACE Private Desk?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
-          <div class="faq-panel" id="faq-p16" role="region" aria-labelledby="faq-b16"><div class="faq-panel-in"><p>ACE Private Desk is a VIP-exclusive service. We personally identify 2 to 3 compatible profiles within the network each quarter and facilitate direct introductions between them based on their business objectives.</p></div></div>
+          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b16" aria-expanded="false" aria-controls="faq-p16"><span data-i18n="faq.items.15.q">Qu'est-ce que le ACE Private Desk ?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
+          <div class="faq-panel" id="faq-p16" role="region" aria-labelledby="faq-b16"><div class="faq-panel-in"><p data-i18n="faq.items.15.a">ACE Private Desk est un service exclusif aux membres VIP. Nous identifions personnellement 2 à 3 profils compatibles au sein du network chaque trimestre et facilitons des introductions directes entre eux, basées sur leurs objectifs business.</p></div></div>
         </div>
         <div class="faq-item" data-r>
-          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b17" aria-expanded="false" aria-controls="faq-p17"><span>What are ACE Gatherings and who can attend?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
-          <div class="faq-panel" id="faq-p17" role="region" aria-labelledby="faq-b17"><div class="faq-panel-in"><p>ACE Gatherings are private events held in Abu Dhabi and Riyadh. Signature and Circle members come together for an evening of curated networking and exchange, selected based on profile, sector and engagement. VIP members have their own exclusive Gathering, a closed event reserved for the 300 VIP members only.</p></div></div>
+          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b17" aria-expanded="false" aria-controls="faq-p17"><span data-i18n="faq.items.16.q">Qu'est-ce que les ACE Gatherings et qui peut y assister ?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
+          <div class="faq-panel" id="faq-p17" role="region" aria-labelledby="faq-b17"><div class="faq-panel-in"><p data-i18n="faq.items.16.a">Les ACE Gatherings sont des événements privés organisés à Abu Dhabi et Riyadh. Les membres Signature et Circle se réunissent pour une soirée de networking et d'échanges sélectionnés, choisis selon le profil, le secteur et l'engagement. Les membres VIP disposent de leur propre Gathering exclusif : un événement fermé réservé aux 300 membres VIP uniquement.</p></div></div>
         </div>
         <div class="faq-item" data-r>
-          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b18" aria-expanded="false" aria-controls="faq-p18"><span>Where will the first ACE Gathering take place?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
-          <div class="faq-panel" id="faq-p18" role="region" aria-labelledby="faq-b18"><div class="faq-panel-in"><p>The first ACE Gathering will take place in Abu Dhabi. The location will be announced exclusively to members. Date and details to follow.</p></div></div>
+          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b18" aria-expanded="false" aria-controls="faq-p18"><span data-i18n="faq.items.17.q">Où aura lieu le premier ACE Gathering ?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
+          <div class="faq-panel" id="faq-p18" role="region" aria-labelledby="faq-b18"><div class="faq-panel-in"><p data-i18n="faq.items.17.a">Le premier ACE Gathering aura lieu à Abu Dhabi. Le lieu sera annoncé exclusivement aux membres. Date et détails à suivre.</p></div></div>
         </div>
         <div class="faq-item" data-r>
-          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b19" aria-expanded="false" aria-controls="faq-p19"><span>Is ACE Gathering attendance guaranteed for Signature and Circle members?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
-          <div class="faq-panel" id="faq-p19" role="region" aria-labelledby="faq-b19"><div class="faq-panel-in"><p>Attendance is not guaranteed for Signature and Circle members. Invitations are extended based on profile, sector diversity and network engagement. This selection process ensures every Gathering brings together the most relevant and complementary profiles.</p></div></div>
+          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b19" aria-expanded="false" aria-controls="faq-p19"><span data-i18n="faq.items.18.q">La participation aux ACE Gatherings est-elle garantie pour les membres Signature et Circle ?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
+          <div class="faq-panel" id="faq-p19" role="region" aria-labelledby="faq-b19"><div class="faq-panel-in"><p data-i18n="faq.items.18.a">La participation n'est pas garantie pour les membres Signature et Circle. Les invitations sont envoyées selon le profil, la diversité sectorielle et l'engagement dans le network. Ce processus de sélection assure que chaque Gathering rassemble les profils les plus pertinents et complémentaires.</p></div></div>
         </div>
         <div class="faq-item" data-r>
-          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b20" aria-expanded="false" aria-controls="faq-p20"><span>Can members be excluded from the ACE Network?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
-          <div class="faq-panel" id="faq-p20" role="region" aria-labelledby="faq-b20"><div class="faq-panel-in"><p>Yes. ACE Society reserves the right to suspend or permanently revoke access to any member whose behaviour is deemed contrary to the values of the network, without refund. ACE Society is built on trust, discretion and mutual respect. These are non-negotiable.</p></div></div>
+          <h3 class="faq-q"><button type="button" class="faq-trigger" id="faq-b20" aria-expanded="false" aria-controls="faq-p20"><span data-i18n="faq.items.19.q">Des membres peuvent-ils être exclus du ACE Network ?</span><i class="faq-icon" aria-hidden="true"></i></button></h3>
+          <div class="faq-panel" id="faq-p20" role="region" aria-labelledby="faq-b20"><div class="faq-panel-in"><p data-i18n="faq.items.19.a">Oui. ACE Society se réserve le droit de suspendre ou de révoquer définitivement l'accès de tout membre dont le comportement est jugé contraire aux valeurs du network : sans remboursement. ACE Society est construit sur la confiance, la discrétion et le respect mutuel. Ces principes ne sont pas négociables.</p></div></div>
         </div>
     </div>
   </section>
 
   <section class="closing" id="closing" aria-labelledby="closing-title">
     <i class="sec-wash" aria-hidden="true"></i>
-    <h2 id="closing-title" class="display closing-title"><span class="m" data-r="mask"><span>THE FIRST</span></span><span class="m" data-r="mask"><span>ACE SELECTION</span></span><span class="m" data-r="mask"><span class="accent">CLOSES HERE.</span></span></h2>
+    <h2 id="closing-title" class="display closing-title"><span class="m" data-r="mask"><span data-i18n="finalCta.titleLine1">LA PREMIÈRE</span></span><span class="m" data-r="mask"><span data-i18n="finalCta.titleLine2">SÉLECTION ACE</span></span><span class="m" data-r="mask"><span class="accent" data-i18n="finalCta.titleAccent">SE CLÔTURE ICI.</span></span></h2>
     <div class="closing-side">
-      <a class="btn-cream" href="#access" data-r>SECURE MY ACCESS</a>
-      <p data-r>ACE Elite I. Once it closes, access shuts down until the next opening.</p>
+      <a class="btn-cream" href="#access" data-r data-i18n="finalCta.cta">SÉCURISER MON ACCÈS</a>
+      <p data-r data-i18n="finalCta.description">ACE Elite I. Une fois clôturé, l’accès se ferme jusqu'à la prochaine ouverture.</p>
     </div>
   </section>
 </main>
@@ -407,19 +429,27 @@
   <div class="footer-grid">
     <div class="footer-brand">
       <div class="footer-h">ACE SOCIETY</div>
-      <p>A private network for ambitious entrepreneurs, investors and operators across the Middle East, built around access, connections and curated gatherings in Abu Dhabi &amp; Riyadh.</p>
+      <p data-i18n="footer.brandText">Un network privé pour entrepreneurs ambitieux, investisseurs et opérateurs au Moyen-Orient, construit autour de l'accès, des connexions et des rencontres sélectionnées à Abu Dhabi &amp; Riyadh.</p>
     </div>
-    <div><div class="footer-h">THE NETWORK</div><ul><li><a href="#network">The Network</a></li><li><a href="#gatherings">ACE Gatherings</a></li><li><a href="#inside">ACE Deal Room</a></li></ul></div>
-    <div><div class="footer-h">ACE ACCESS</div><ul><li><a href="#access">Choose your access</a></li><li><a href="#inside">ACE Membership Kit</a></li><li><a href="#access">Secure my access</a></li></ul></div>
-    <div><div class="footer-h">ACE SOCIETY</div><ul><li><a href="#network">Our Vision</a></li><li><a href="#how-it-works">How it works</a></li><li><a href="#faq">FAQ</a></li><li><a href="mailto:contact@acesociety.online">Contact</a></li></ul></div>
+    <div><div class="footer-h" data-i18n="footer.cols.network.title">LE NETWORK</div><ul><li><a href="#network" data-i18n="footer.cols.network.links.0.l">Le Réseau</a></li><li><a href="#gatherings" data-i18n="footer.cols.network.links.1.l">ACE Gatherings</a></li><li><a href="#inside" data-i18n="footer.cols.network.links.2.l">ACE Deal Room</a></li></ul></div>
+    <div><div class="footer-h" data-i18n="footer.cols.access.title">ACE ACCESS</div><ul><li><a href="#access" data-i18n="footer.cols.access.links.0.l">Choisis ton accès</a></li><li><a href="#inside" data-i18n="footer.cols.access.links.1.l">ACE Membership Kit</a></li><li><a href="#access" data-i18n="footer.cols.access.links.2.l">Sécuriser mon accès</a></li></ul></div>
+    <div><div class="footer-h" data-i18n="footer.cols.society.title">ACE SOCIETY</div><ul><li><a href="#network" data-i18n="footer.cols.society.links.0.l">Notre Vision</a></li><li><a href="#how-it-works" data-i18n="footer.cols.society.links.1.l">Comment ça marche</a></li><li><a href="#faq" data-i18n="footer.cols.society.links.2.l">FAQ</a></li><li><a href="mailto:contact@acesociety.online" data-i18n="footer.cols.society.links.3.l">Contact</a></li></ul></div>
   </div>
   <div class="footer-base">
-    <span>© 2026 ACE Society. All rights reserved.</span>
-    <span class="footer-legal"><a href="https://www.acesociety.online/politique-de-confidentialite">Privacy Policy</a><a href="https://www.acesociety.online/conditions-generales">Terms &amp; Conditions</a></span>
+    <span data-i18n="footer.rights">© 2026 ACE Society. Tous droits réservés.</span>
+    <span class="footer-legal"><a href="https://www.acesociety.online/politique-de-confidentialite" data-i18n="footer.privacyLink">Politique de confidentialité</a><a href="https://www.acesociety.online/conditions-generales" data-i18n="footer.termsLink">Conditions générales</a></span>
   </div>
-  <p class="footer-proto">Prototype by Weskale Studio. Not the live site.</p>
 </footer>
 
+<div class="drawer-overlay" data-cart-close hidden></div>
+<div class="drawer" id="cart" role="dialog" aria-modal="true" aria-labelledby="cart-title" lang="fr" dir="ltr" hidden>
+  <button type="button" class="drawer-close" data-cart-close><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg><span class="sr-only">Close</span></button>
+  <div class="drawer-head"><h2 class="drawer-title" id="cart-title">VOTRE PANIER</h2></div>
+  <div class="drawer-empty"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10a4 4 0 0 1-8 0"/><path d="M3.103 6.034h17.794"/><path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z"/></svg><p>Votre panier est vide.</p></div>
+</div>
+
+<script src="js/i18n-data.js" defer></script>
+<script src="js/site.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js" defer></script>
 <script src="js/sections.js" defer></script>

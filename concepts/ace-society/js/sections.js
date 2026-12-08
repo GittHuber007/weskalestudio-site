@@ -16,7 +16,7 @@
     btn.closest('.faq-item').classList.toggle('is-open', open);
   }
   triggers.forEach(function (btn, i) {
-    setOpen(btn, false);
+    setOpen(btn, i === 0); // comme sur le site : la première question est ouverte au chargement
     btn.addEventListener('click', function () { setOpen(btn, btn.getAttribute('aria-expanded') !== 'true'); });
     btn.addEventListener('keydown', function (e) {
       var k = e.key, j = null;
@@ -33,13 +33,15 @@
   var filmVideo = filmBox && filmBox.querySelector('video.network-film');
   var filmBtn = filmBox && filmBox.querySelector('.play');
   if (filmVideo && filmBtn) {
-    filmBtn.addEventListener('click', function () {
-      filmVideo.controls = true;
-      filmVideo.muted = false;
+    // contrôles natifs dès le départ (comme sur le site) ; le grand bouton est un raccourci visuel pour la souris et le doigt
+    filmVideo.addEventListener('play', function () {
       filmBox.classList.add('is-playing');
       [].slice.call(document.querySelectorAll('video.hero-video')).forEach(function (v) { v.pause(); }); // une seule vidéo à la fois
+    });
+    filmBtn.addEventListener('click', function () {
+      filmVideo.muted = false;
       var pr = filmVideo.play(); if (pr && pr.catch) pr.catch(function () {});
-      filmVideo.focus();
+      filmVideo.focus({ preventScroll: true });
     });
     if ('IntersectionObserver' in window) { // hors écran : le film se met en pause
       new IntersectionObserver(function (en) { if (!en[0].isIntersecting && !filmVideo.paused) filmVideo.pause(); }, { threshold: 0.15 }).observe(filmVideo);
@@ -165,8 +167,10 @@
   var gallery = document.querySelector('.gallery');
   var track = gallery && gallery.querySelector('.gallery-track');
   if (track) {
-    gsap.fromTo(track, { x: function () { return window.innerWidth * 0.12; } }, {
-      x: function () { return -Math.max(0, track.scrollWidth - gallery.clientWidth) - window.innerWidth * 0.02; },
+    // en arabe (rtl) la galerie part du bord droit : le mouvement est inversé
+    var sgn = function () { return root.dir === 'rtl' ? -1 : 1; };
+    gsap.fromTo(track, { x: function () { return sgn() * window.innerWidth * 0.12; } }, {
+      x: function () { return -sgn() * (Math.max(0, track.scrollWidth - gallery.clientWidth) + window.innerWidth * 0.02); },
       ease: 'none',
       scrollTrigger: { trigger: gallery, start: 'top bottom', end: 'bottom top', scrub: true, invalidateOnRefresh: true }
     });

@@ -10,6 +10,7 @@
   --border: #ffffff1f;
   --border-strong: #ffffff40;
   --serif: "Playfair Display", "Cormorant Garamond", Georgia, serif;
+  --font-ar: "Noto Kufi Arabic", "Tajawal", "Segoe UI Arabic", system-ui, sans-serif; /* police arabe du site en ligne */
   --sans: Inter, system-ui, -apple-system, sans-serif;
   --header: 68px;
   --ease: cubic-bezier(.16, 1, .3, 1);
