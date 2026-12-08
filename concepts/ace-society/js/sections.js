@@ -1,7 +1,7 @@
 /* ACE Society : toutes les sections du site (entrée, network, gatherings, inside, access, how it works, FAQ, clôture).
    Même grammaire que le hero et les cartes : glissement de droite à gauche, masques de texte, lavis de couleur.
    Défilement natif, GSAP ScrollTrigger, transform et opacity uniquement.
-   La FAQ et le lecteur du film fonctionnent aussi en mouvement réduit. */
+   La FAQ et le film fonctionnent aussi en mouvement réduit. */
 (function () {
   'use strict';
   var root = document.documentElement;
@@ -28,50 +28,26 @@
     });
   });
 
-  /* ---------- film complet : fenêtre avec son et contrôles, chargée au clic ---------- */
-  var film = document.getElementById('film');
-  var filmVideo = film && film.querySelector('video');
-  var closeBtn = film && film.querySelector('.film-close');
-  var opener = null;
-  function closeFilm() {
-    if (film.hidden) return;
-    filmVideo.pause();
-    film.hidden = true;
-    root.classList.remove('film-open');
-    if (root.classList.contains('is-motion')) [].slice.call(document.querySelectorAll('video.hero-video, video.network-loop')).some(function (v) {
-      if (!v.__in) return false; var pr = v.play(); if (pr && pr.catch) pr.catch(function () {}); return true; // une seule reprend
-    });
-    if (opener) opener.focus();
-  }
-  [].slice.call(document.querySelectorAll('[data-film]')).forEach(function (a) {
-    a.addEventListener('click', function (e) {
-      if (!film) return;
-      e.preventDefault();
-      opener = a;
-      film.hidden = false;
-      root.classList.add('film-open');
-      [].slice.call(document.querySelectorAll('video.hero-video, video.network-loop')).forEach(function (v) { v.pause(); });
-      closeBtn.focus();
+  /* ---------- film complet dans la section : lu sur place, avec le son et les contrôles du navigateur ---------- */
+  var filmBox = document.querySelector('.network-media');
+  var filmVideo = filmBox && filmBox.querySelector('video.network-film');
+  var filmBtn = filmBox && filmBox.querySelector('.play');
+  if (filmVideo && filmBtn) {
+    filmBtn.addEventListener('click', function () {
+      filmVideo.controls = true;
+      filmVideo.muted = false;
+      filmBox.classList.add('is-playing');
+      [].slice.call(document.querySelectorAll('video.hero-video')).forEach(function (v) { v.pause(); }); // une seule vidéo à la fois
       var pr = filmVideo.play(); if (pr && pr.catch) pr.catch(function () {});
+      filmVideo.focus();
     });
-  });
-  if (film) {
-    closeBtn.addEventListener('click', closeFilm);
-    film.addEventListener('click', function (e) { if (e.target === film) closeFilm(); });
-    document.addEventListener('keydown', function (e) {
-      if (film.hidden) return;
-      if (e.key === 'Escape') { e.preventDefault(); closeFilm(); }
-      if (e.key === 'Tab') { // le focus reste dans la fenêtre : croix et lecteur
-        var f = [closeBtn, filmVideo];
-        var idx = f.indexOf(document.activeElement);
-        e.preventDefault();
-        f[(idx + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
-      }
-    });
+    if ('IntersectionObserver' in window) { // hors écran : le film se met en pause
+      new IntersectionObserver(function (en) { if (!en[0].isIntersecting && !filmVideo.paused) filmVideo.pause(); }, { threshold: 0.15 }).observe(filmVideo);
+    }
   }
 
   /* ---------- vidéos : une vidéo ne décode que si elle est à l'écran (au plus deux à la fois) ---------- */
-  var loops = [].slice.call(document.querySelectorAll('video.hero-video, video.network-loop'));
+  var loops = [].slice.call(document.querySelectorAll('video.hero-video'));
   if ('IntersectionObserver' in window && loops.length) {
     var io = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) {
