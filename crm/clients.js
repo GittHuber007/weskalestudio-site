@@ -36,7 +36,7 @@
   const EMAIL = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 
   const proprio = () => !!(window.Compte && Compte.role === 'proprietaire');
-  const enLigne = () => !!(window.Compte && typeof Compte.rpc === 'function');
+  const enLigne = () => !!(window.Compte && typeof Compte.rpc === 'function' && typeof Compte.rpcPermis === 'function' && Compte.rpcPermis('crm_acces_lister'));
   const moiEmail = () => String((window.Compte && Compte.email) || '').trim().toLowerCase();
   const txt = (x, n) => String(x == null ? '' : x).slice(0, n);
   const jour = v => { const t = new Date(v).getTime(); return Number.isFinite(t) ? fmtDate(t) : 'date inconnue'; };

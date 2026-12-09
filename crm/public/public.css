@@ -1,0 +1,58 @@
+/* CRM Weskale · pages publiques (réservation, formulaire). Mêmes repères visuels que le CRM, feuille autonome et légère. */
+@font-face{font-family:"Inter Tight";src:url(../assets/InterTight.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"JetBrains Mono";src:url(../assets/JetBrainsMono.woff2) format("woff2");font-weight:100 800;font-display:swap}
+:root{--marque:#c8f751;--marque-texte:#0b0c0b;--noir:#000;--blanc:#fffff4;--sourd:#9aa396;--carte:#0b0c0b;--carte2:#111311;--trait:rgba(255,255,255,.08);--trait2:rgba(255,255,255,.18);--rouge:#ff6b5e;--r:14px;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--noir);color:var(--blanc);font:400 16px/1.5 "Inter Tight",system-ui,sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh}
+body.integre{background:transparent;min-height:0}
+button,input,select,textarea{font:inherit;color:inherit}
+.page{max-width:720px;margin:0 auto;padding:28px 16px 48px}
+body.integre .page{padding:12px 4px}
+.haut{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}
+.marque{display:flex;align-items:center;gap:10px;min-width:0}
+.marque img{width:36px;height:auto;display:block}
+.marque b{font-weight:800;font-size:17px;line-height:1.2;overflow-wrap:anywhere}
+.langues{display:flex;gap:4px}
+.langues button{background:none;border:1px solid var(--trait2);border-radius:999px;padding:6px 12px;min-height:36px;cursor:pointer;font:500 12px "JetBrains Mono",monospace;letter-spacing:.06em;color:var(--sourd)}
+.langues button[aria-pressed="true"]{border-color:var(--marque);color:var(--blanc)}
+h1{font-size:clamp(24px,5vw,32px);line-height:1.15;font-weight:700;letter-spacing:-.01em}
+.sous{color:var(--sourd);margin-top:6px}
+.mono{font-family:"JetBrains Mono",monospace;font-weight:500;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--sourd)}
+.bloc{background:var(--carte);border:1px solid var(--trait);border-radius:var(--r);padding:18px;margin-top:18px}
+.bloc h2{font-size:15px;font-weight:600;margin-bottom:12px}
+.jours{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}
+.jour{flex:0 0 auto;min-width:76px;min-height:64px;background:var(--carte2);border:1px solid var(--trait2);border-radius:12px;padding:8px 10px;cursor:pointer;text-align:center;line-height:1.25}
+.jour small{display:block;color:var(--sourd);font-size:12px}
+.jour[aria-pressed="true"],.heure[aria-pressed="true"]{background:var(--marque);border-color:var(--marque);color:var(--marque-texte)}
+.jour[aria-pressed="true"] small{color:var(--marque-texte)}
+.heures{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}
+.heure{min-height:44px;background:var(--carte2);border:1px solid var(--trait2);border-radius:10px;cursor:pointer;font-weight:600}
+.jour:focus-visible,.heure:focus-visible,.btn:focus-visible,.langues button:focus-visible,.champ:focus-visible,input[type=checkbox]:focus-visible{outline:2px solid var(--marque);outline-offset:2px}
+.note{color:var(--sourd);font-size:13px;margin-top:10px}
+.champs{display:grid;gap:12px}
+@media (min-width:560px){.champs--2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+label.l{display:flex;flex-direction:column;gap:5px;min-width:0}
+label.l span{font-size:13px;color:var(--sourd)}
+.champ{width:100%;background:var(--carte2);border:1px solid var(--trait2);border-radius:10px;padding:11px 12px;min-height:44px}
+textarea.champ{min-height:96px;resize:vertical}
+.champ[aria-invalid="true"]{border-color:var(--rouge)}
+.accord{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.4;cursor:pointer}
+.accord input{width:20px;height:20px;flex:0 0 20px;margin-top:1px;accent-color:var(--marque)}
+.accord a{color:var(--marque)}
+.piege{position:absolute!important;left:-10000px!important;width:1px;height:1px;overflow:hidden}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:12px 20px;border-radius:12px;border:1px solid var(--marque);background:var(--marque);color:var(--marque-texte);font-weight:700;cursor:pointer;width:100%}
+.btn[disabled]{opacity:.55;cursor:wait}
+.btn--sec{background:none;color:var(--blanc);border-color:var(--trait2);width:auto}
+.resume{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;padding:12px 14px;border:1px solid var(--marque);border-radius:12px;margin-bottom:14px}
+.resume b{font-size:16px}
+.erreur{color:var(--rouge);font-size:14px;min-height:1.4em;margin-top:10px}
+.ok{text-align:center;padding:28px 18px}
+.ok .coche{width:56px;height:56px;border-radius:50%;background:var(--marque);color:var(--marque-texte);display:grid;place-items:center;font-size:28px;font-weight:800;margin:0 auto 14px}
+.vide{color:var(--sourd);padding:8px 0}
+.pied{color:var(--sourd);font-size:12px;margin-top:22px;text-align:center}
+.pied a{color:inherit}
+.mt{margin-top:16px}
+.btn--petit{min-height:36px;padding:6px 12px;margin-left:auto}
+.note--serre{margin-top:-4px}
+[hidden]{display:none!important}

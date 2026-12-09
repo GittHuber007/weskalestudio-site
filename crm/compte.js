@@ -201,14 +201,17 @@
      Il n'est posé sur window.Compte que si la base connaît les fonctions d'équipe : sans la
      migration, Compte.rpc reste absent et entrees.js, clients.js, paiement.js restent éteints
      comme avant. */
+  var RPC_PERMISES = ['crm_membres_lister', 'crm_membre_inviter', 'crm_membre_role', 'crm_membre_retirer',
+    'crm_entrees_a_traiter', 'crm_entrees_marquer', 'crm_liens_lister', 'crm_lien_creer', 'crm_lien_revoquer'];
+  function rpcPermis(nom) { return RPC_PERMISES.indexOf(nom) >= 0; }
   function pontRpc(nom, args) {
-    var ok = ['crm_membres_lister', 'crm_membre_inviter', 'crm_membre_role', 'crm_membre_retirer'];
+    var ok = RPC_PERMISES;
     if (ok.indexOf(nom) < 0) return Promise.resolve({ data: null, error: { message: 'rpc_non_autorisee' } });
     return sb.rpc(nom, args || {});
   }
   async function resoudreEspace() {
     etat.espaceId = null; etat.roleEquipe = null; etat.lectureSeule = false;
-    try { delete window.Compte.rpc; } catch (e0) {}
+    try { delete window.Compte.rpc; delete window.Compte.rpcPermis; } catch (e0) {}
     /* Sans effet si ce compte n'a aucune invitation en attente. On l'appelle à chaque connexion
        plutôt que de demander à la personne de cliquer sur un lien qu'elle ne verrait pas. */
     try { await sb.rpc('crm_invitation_accepter'); } catch (e) {}
@@ -217,7 +220,7 @@
       if (!r.error && typeof r.data === 'string' && UUID.test(r.data)) etat.espaceId = r.data;
     } catch (e1) {}
     if (!etat.espaceId) return;                                                 // fonction absente, ou aucun espace : repli silencieux
-    window.Compte.rpc = pontRpc;
+    window.Compte.rpc = pontRpc; window.Compte.rpcPermis = rpcPermis;
     if (etat.espaceId === (etat.user && etat.user.id)) { etat.roleEquipe = 'patron'; return; }   // son propre espace
     etat.roleEquipe = await lireRoleEquipe();
   }
