@@ -1,6 +1,8 @@
 {
   "name": "Weskale CRM",
   "short_name": "CRM",
+  "description": "Le CRM de Weskale Studio : contacts, pipeline, tâches, devis et rendez-vous, utilisable sur téléphone.",
+  "id": "./",
   "start_url": "./#/tableau",
   "scope": "./",
   "display": "standalone",

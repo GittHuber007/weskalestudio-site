@@ -67,6 +67,8 @@
 .auto-msg{flex:none}
 
 @media (max-width:900px),(pointer:coarse){
+  /* 13 px au doigt : 11,5 px est illisible sur un téléphone. Même valeur que .tag de style.css. */
+  .auto-regle .tag{font-size:var(--fs-meta)}
   .interrupteur{min-width:48px;min-height:44px;margin-top:-10px}
   .auto-case{min-height:44px;align-items:center}
   .auto-case input{margin-top:0;width:22px;height:22px}

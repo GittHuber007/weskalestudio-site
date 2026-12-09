@@ -1,0 +1,39 @@
+/* CRM Weskale · module « Paiement en ligne » (paiement.css).
+   Toutes les règles sont préfixées par les classes du module (.pay-*) : rien de style.css,
+   de devis.css ni de catalogue.css n'est redéfini. */
+
+/* ---------- blocs (Réglages et fiche client) ---------- */
+.pay-reg, .pay-fiche { margin-top: 16px; }
+.pay-intro { padding: 0 0 12px; }
+.pay-intro b { color: var(--blanc); font-weight: 600; }
+.pay-note { padding: 10px 0 0; }
+
+.pay-grille { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.pay-champ { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.pay-champ .mono { font-size: 10.5px; }
+.pay-champ .champ { width: 100%; }
+.pay-case { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; grid-column: 1 / -1; }
+.pay-case input { width: 16px; height: 16px; accent-color: var(--marque); flex: 0 0 auto; }
+.pay-reg__actions { justify-content: flex-end; margin-top: 14px; }
+
+.pay-alerte { border: 1px solid var(--trait2); border-radius: var(--r); padding: 10px 12px; font-size: 14px; margin: 0 0 12px; }
+
+/* ---------- état d'un paiement ---------- */
+.pay-etat {
+  display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+  font: 500 11px "JetBrains Mono", monospace; letter-spacing: .03em;
+  padding: 3px 8px; border-radius: 20px; border: 1px solid var(--trait2); color: var(--sourd);
+}
+.pay-etat--paye { border-color: var(--marque); color: var(--marque); }
+.pay-etat--echoue, .pay-etat--a_verifier { border-color: var(--rouge); color: var(--rouge); }
+.pay-tag-off { opacity: .7; }
+
+/* ---------- liste des paiements de la fiche ---------- */
+.pay-liste .pay-ligne { flex-wrap: wrap; gap: 8px; }
+.pay-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-left: auto; }
+.pay-btn { white-space: nowrap; }
+
+@media (max-width: 760px) {
+  .pay-grille { grid-template-columns: minmax(0, 1fr); }
+  .pay-actions { margin-left: 0; width: 100%; }
+}

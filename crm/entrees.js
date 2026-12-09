@@ -38,10 +38,13 @@
     for (const e of entrees) {
       if (!e || typeof e.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(e.id)) continue;
       if (deja.has(e.id)) { faites.push(e.id); continue; }   // déjà fusionnée (marquage précédent échoué) : on la marque seulement
+      /* Type inconnu (base abîmée) : on ne devine pas, et on ne la relit pas sans fin. */
+      if (e.type !== 'reservation' && e.type !== 'lead') { faites.push(e.id); D.entreesTraitees.push(e.id); deja.add(e.id); continue; }
       const d = e.donnees && typeof e.donnees === 'object' ? e.donnees : {};
       const reservation = e.type === 'reservation';
       const debut = reservation ? new Date(e.debut).getTime() : NaN;
-      if (reservation && !Number.isFinite(debut)) continue;
+      /* Date illisible : on la marque, sinon crm_entrees_marquer ne la marquerait jamais et importer() la relirait toutes les 60 s. */
+      if (reservation && !Number.isFinite(debut)) { faites.push(e.id); D.entreesTraitees.push(e.id); deja.add(e.id); continue; }
       const cand = { nom: txt(d.nom, 80), email: txt(d.email, 160), telephone: txt(d.telephone, 30), instagram: '' };
       const cles = clesContact(cand);
       /* Même règle de doublon que l'app (correspond/indexCles : numéro complet, ou 9 derniers chiffres si le pays est inconnu). */
@@ -129,7 +132,10 @@
   const FUSEAUX = ['Africa/Casablanca', 'Europe/Paris', 'Europe/London', 'Asia/Dubai'];
   const DEFAUT = { actif: false, fuseau: 'Africa/Casablanca', duree: 30, delaiMin: 120, horizon: 21, tampon: 0, jours: { 1: [['09:00', '12:30'], ['14:00', '18:00']], 2: [['09:00', '12:30'], ['14:00', '18:00']], 3: [['09:00', '12:30'], ['14:00', '18:00']], 4: [['09:00', '12:30'], ['14:00', '18:00']], 5: [['09:00', '12:30'], ['14:00', '18:00']], 6: [], 0: [] }, fermes: [], lieu: '', titre: '' };
   let module = null;
-  const creneaux = () => module || (module = import('./public/creneaux.js'));
+  /* Un 404 sur ce fichier ne doit pas laisser une erreur non rattrapée : on le dit et on réessaiera. */
+  const creneaux = () => module || (module = import('./public/creneaux.js').catch(() => {
+    module = null; toast('Le calcul des créneaux n’a pas pu être chargé. Recharge la page.'); return null;
+  }));
   const base = () => location.origin + location.pathname.replace(/[^/]*$/, '') + 'public/';
   const plagesTexte = l => (l || []).map(p => p[0] + '-' + p[1]).join(', ');
   const lirePlages = s => String(s || '').split(/[,;]/).map(x => x.trim()).filter(Boolean).map(x => x.split(/\s*[-–à]\s*/)).filter(p => p.length === 2).map(p => p.map(h => h.length === 4 ? '0' + h : h));
@@ -140,7 +146,7 @@
 
   async function blocReglages() {
     const vue = document.getElementById('vue'); if (!vue || !D) return;
-    const C = await creneaux();
+    const C = await creneaux(); if (!C) return;
     if (!/^#\/reglages/.test(location.hash) || document.getElementById('bloc-entrees')) return;
     const r = D.reglages || {}, d = C.normaliserDispo(r.disponibilites || DEFAUT) || C.normaliserDispo(DEFAUT);
     const pp = r.pagesPubliques || {};
@@ -153,7 +159,7 @@
       <div class="champs champs--2" style="margin-top:10px">
         <label><span class="mono">Fuseau horaire</span><select class="champ" data-ep="fuseau">${fz.map(f => `<option ${f === d.fuseau ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select></label>
         <label><span class="mono">Durée d'un rendez-vous (min)</span><input class="champ" type="number" min="10" max="240" step="5" value="${d.duree}" data-ep="duree"></label>
-        <label><span class="mono">Délai minimum avant un rendez-vous (heures)</span><input class="champ" type="number" min="0" max="168" step="1" value="${Math.round(d.delaiMin / 60)}" data-ep="delai"></label>
+        <label><span class="mono">Délai minimum avant un rendez-vous (heures, 0,5 = 30 min)</span><input class="champ" type="number" min="0" max="168" step="0.5" value="${Math.round(d.delaiMin / 60 * 100) / 100}" data-ep="delai"></label>
         <label><span class="mono">Réservable jusqu'à (jours)</span><input class="champ" type="number" min="1" max="60" value="${d.horizon}" data-ep="horizon"></label>
         <label><span class="mono">Pause entre deux rendez-vous (min)</span><input class="champ" type="number" min="0" max="120" step="5" value="${d.tampon}" data-ep="tampon"></label>
         <label><span class="mono">Lieu affiché</span><input class="champ" maxlength="60" value="${esc(d.lieu)}" data-ep="lieu" placeholder="Ex. En boutique, 12 rue…"></label>
@@ -181,18 +187,19 @@
       const ok = C.normaliserDispo({ jours: { [el.dataset.epJour]: pl } }).jours[el.dataset.epJour].length;
       if (ok !== morceaux.length) fautes.push(JOURS.find(x => String(x[0]) === el.dataset.epJour)[1]);
     });
-    if (fautes.length) { toast('Heures à corriger : ' + fautes.join(', ') + ' (format 09:00-12:30)'); return; }
+    if (fautes.length) { toast('Heures à corriger : ' + fautes.join(', ') + ' (format 09:00-12:30, 4 plages par jour au plus)'); return; }
     const confid = v('confid').value.trim();
     if (confid && !/^https:\/\/[^\s"'<>]{4,300}$/.test(confid)) { toast('Le lien de confidentialité doit commencer par https://'); return; }
-    const brut = { actif: v('actif').checked, fuseau: v('fuseau').value, duree: Number(v('duree').value), delaiMin: Number(v('delai').value) * 60, horizon: Number(v('horizon').value),
+    const brut = { actif: v('actif').checked, fuseau: v('fuseau').value, duree: Number(v('duree').value), delaiMin: Math.round(Number(v('delai').value) * 60), horizon: Number(v('horizon').value),
       tampon: Number(v('tampon').value), jours, fermes: v('fermes').value.split(/\s+/).filter(Boolean), lieu: v('lieu').value.trim(), titre: v('titre').value.trim() };
     const n = C.normaliserDispo(brut);
-    const ignores = brut.fermes.length - n.fermes.length;
+    /* On compte les dates vraiment écartées, pas l'écart de longueur : un simple doublon n'est pas une faute de format. */
+    const ignores = brut.fermes.filter(f => !n.fermes.includes(f)).length;
     D.reglages = D.reglages || {};
     D.reglages.disponibilites = n;
     D.reglages.pagesPubliques = { ...(D.reglages.pagesPubliques || {}), confidentialite: confid };
     sauver(); apercu(C);
-    toast('Disponibilités enregistrées' + (ignores > 0 ? ' · ' + ignores + ' date(s) fermée(s) ignorée(s), format AAAA-MM-JJ' : ''));
+    toast('Disponibilités enregistrées' + (ignores > 0 ? ' · ' + ignores + ' date(s) fermée(s) ignorée(s) : date inexistante ou mal écrite (format AAAA-MM-JJ)' : ''));
   }
 
   function apercu(C) {
@@ -200,8 +207,11 @@
     const d = C.normaliserDispo((D.reglages || {}).disponibilites);
     if (!d || !d.actif) { el.textContent = 'Réservation en ligne fermée : la page publique n’affiche aucun créneau.'; return; }
     const l = C.genererCreneaux(d, { occupes: rdvOccupes(d.duree) });
-    const f = t => new Intl.DateTimeFormat('fr-FR', { timeZone: d.fuseau, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(t));
-    el.textContent = l.length ? l.length + ' créneaux libres sur ' + d.horizon + ' jours. Prochains : ' + l.slice(0, 4).map(f).join(' · ') + ' (heure de ' + d.fuseau.split('/').pop().replace('_', ' ') + ')'
+    /* Mise en forme comme reserver.js : heure murale calculée par creneaux.js, puis mise en forme en UTC.
+       Donner le fuseau de l'entreprise à Intl reviendrait à la base de fuseaux du navigateur, qui peut diverger d'une heure. */
+    const f = t => { const w = C.utcEnMur(d.fuseau, t); return new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(Date.UTC(w.y, w.m - 1, w.d, w.h, w.mi))); };
+    /* genererCreneaux boucle d'aujourd'hui à aujourd'hui + horizon : la grille couvre horizon + 1 journées. */
+    el.textContent = l.length ? l.length + ' créneaux libres sur ' + (d.horizon + 1) + ' jours (aujourd’hui et les ' + d.horizon + ' suivants). Prochains : ' + l.slice(0, 4).map(f).join(' · ') + ' (heure de ' + d.fuseau.split('/').pop().replace('_', ' ') + ')'
       : 'Aucun créneau libre avec ces réglages : vérifie les heures d’ouverture et le délai minimum.';
     if (!(D.reglages && D.reglages.identite && D.reglages.identite.entreprise)) el.textContent += ' · Renseigne le nom de ton entreprise (plus haut) : il s’affiche sur la page publique.';
   }

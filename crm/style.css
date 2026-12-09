@@ -86,6 +86,10 @@ button,input,select,textarea{font:inherit;color:inherit}
 .table td{padding:12px;border-bottom:1px solid var(--trait);vertical-align:middle}
 .table tr.cliquable{cursor:pointer}
 .table tr.cliquable:hover td{background:var(--carte)}
+/* Lignes de liste entièrement cliquables (Appels, Suivi) : même retour visuel que les
+   lignes de tableau. Sur téléphone il n'y a pas de curseur ; c'est pour la souris. */
+.ligne.cliquable{cursor:pointer}
+.ligne.cliquable:hover{background:var(--carte2)}
 .table td b{font-weight:600}
 .table td small{color:var(--sourd);display:block;font-size:12.5px}
 /* fiche */
@@ -209,6 +213,10 @@ tr.choisi td{background:var(--marque-trace)}
 .cx__msg{font-size:13px;color:var(--sourd);min-height:18px;line-height:1.45}
 .cx__msg--err{color:var(--rouge)}
 .cx__liens{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+/* Conditions et confidentialité : lisibles avant toute création d'accès. */
+.cx__legal{margin:10px 0 0;font-size:12px;line-height:1.5;color:var(--sourd)}
+.cx__legal a{color:var(--sourd);text-decoration:underline;text-underline-offset:3px}
+.cx__legal a:hover{color:var(--blanc)}
 .cx__liens button{color:var(--sourd);font-size:13px;text-decoration:underline;text-underline-offset:3px}
 .cx__liens button:hover{color:var(--blanc)}
 .nav__compte{display:flex;flex-direction:column;gap:3px;padding:10px 12px;margin-top:auto;border-top:1px solid var(--trait);font-size:12px}
@@ -489,4 +497,164 @@ input[type=color].champ::-moz-color-swatch{border:0;border-radius:7px}
   .imp-ligne{flex-direction:column;align-items:stretch;gap:6px}
   .imp-ligne .champ{width:100%!important}
   .imp-ligne .ligne__t b{white-space:normal;overflow:visible;text-overflow:clip}
+}
+
+/* ============================================================================
+   TEL-1 à TEL-10 (08/12/2026) · téléphone, une main, debout chez le client.
+   Tout ce bloc est ADDITIF et vit dans @media (max-width:900px),(pointer:coarse) :
+   rien ne change au-dessus de 900 px à la souris (remesuré à 1440x900, débord 0).
+   Mesures avant/après dans registre/tests-crm/mobile-v29.md.
+   Les sélecteurs sont volontairement préfixés par #vue ou .fiche quand il faut
+   passer devant une règle d'un fichier de module (automatisations.css, devis.css,
+   rdv-plus.css, notifs.css, boite.css) chargé APRÈS style.css : c'est de la
+   spécificité, jamais un !important.
+   ============================================================================ */
+@media (max-width:900px),(pointer:coarse){
+
+  /* TEL-1 · Automatisations : le « × » qui supprime une règle faisait 32 px de large
+     (automatisations.css : .auto-boutons .mini{min-width:32px}). */
+  #vue .auto-boutons .mini{min-width:44px}
+
+  /* TEL-2 · Cases à cocher posées par les modules dans la vue (rappels de rendez-vous,
+     notifications, avis, catalogue, encaissement…) : la case faisait 13 px et son
+     libellé 19 à 38 px de haut. Case dessinée à 22 px, libellé cliquable sur 44 px.
+     Les cases des tableaux (déjà 44x44) ne sont pas dans un <label> : elles ne
+     sont pas touchées. */
+  #vue label>input[type=checkbox],#vue label>input[type=radio]{width:22px;height:22px;flex:none}
+  #vue label:has(>input[type=checkbox]),#vue label:has(>input[type=radio]){min-height:44px}
+
+  /* TEL-3 · Liens dans une cellule de tableau. Le nom du contact (seul chemin vers la
+     fiche depuis « À contacter ») faisait 39 px de haut ; le téléphone, l'e-mail et
+     l'Instagram, empilés, 35 px. Chacun devient un bloc de 44 px : pas de marge
+     négative, donc aucun recouvrement entre deux liens empilés.
+     Coût mesuré : la cellule « coordonnées » passe de 54 à 132 px quand les trois
+     moyens de contact sont renseignés. C'est le prix d'un appel qui part du premier
+     doigt posé. */
+  .table td>a{display:inline-flex;align-items:center;min-height:44px}
+  .table td small>a{display:flex;align-items:center;min-height:44px}
+  .table td small br{display:none}
+
+  /* TEL-4 · Listes (Appels, Suivi) : le nom du contact est un lien de 19 px de haut,
+     et la ligne entière n'est pas cliquable. Le lien prend la hauteur d'un doigt.
+     .ligne__t b garde overflow:hidden : les points de suspension restent. */
+  .ligne__t b>a:only-child{display:flex;align-items:center;min-height:44px}
+
+  /* TEL-5 · Liens dans une phrase (« À contacter », « Les activer dans les réglages »,
+     le site d'un contact sur sa fiche) : de 17 à 37 px de haut.
+     Réservé aux liens isolés dans un paragraphe, jamais à une liste de liens
+     empilés (pour ceux-là, voir TEL-3). Un remplissage vertical sur un élément en ligne est
+     dessiné et touchable mais n'écarte PAS les lignes du paragraphe : la mise en page
+     ne bouge pas d'un pixel, et chaque morceau d'un lien coupé en deux lignes reçoit
+     sa propre zone de 44 px. Passer le lien en inline-block, au contraire,
+     l'empêcherait de se couper et ferait déborder un paragraphe étroit. */
+  #vue p>a:not(.btn):not(.tag),#vue .vide>a,#vue .ident p>a{padding-top:14px;padding-bottom:14px}
+
+  /* TEL-6 · Agenda : la case à cocher d'une tâche en retard passait DERRIÈRE la zone
+     élargie du lien voisin (un coin sur cinq manqué). Elle repasse devant. */
+  .evt-tache .coche{position:relative;z-index:2}
+
+  /* TEL-7 · Lisibilité. Un <small> dans un bloc déjà réduit à 12,5 px tombait à
+     10,42 px (le « smaller » du navigateur se cumule) : date et nom du contact dans
+     les cases de l'agenda. Plancher à 13 px sur les données, les puces et les
+     montants. Les libellés en petites capitales (.mono) gardent leur taille : ce sont
+     des étiquettes, pas du texte à lire. */
+  .jour small,.evt-tache small,.evt-rdv small,.evt-tache small a,.jour__t small{font-size:var(--fs-meta)}
+  .tag{font-size:var(--fs-meta)}
+  .table td small.mono,.ligne small.mono,.ligne__t small.mono,.barre+small.mono{font-size:var(--fs-meta)}
+  #vue .rp-case,#vue .rp-note{font-size:var(--fs-meta)}
+
+  /* TEL-8 · Retirer un tag sur la fiche : le « × » faisait 32x32 dans une puce de
+     24 px. La puce prend 44 px de haut, le bouton remplit sa moitié droite ; comme la
+     puce grandit, deux puces voisines ne se recouvrent pas. */
+  #vue .tag:has(>button){min-height:44px;padding-left:12px}
+  #vue .tag>button{display:inline-grid;place-items:center;min-width:44px;min-height:44px;margin:-8px -12px -8px 2px}
+
+  /* TEL-9 · Éditeur de devis et de facture : le « ✕ » qui ferme l'éditeur faisait
+     32 px de large (devis.css : .dv-barre .btn{padding:10px 9px}). C'est le bouton
+     qui fait sortir de l'écran : il doit se toucher du premier coup. */
+  .dv-barre__actions .btn[data-dv-fermer]{min-width:44px}
+
+  /* TEL-10 · Boîte (le fil unique) : les puces de canal, de genre, de sens et
+     d'étape étaient à 10,5 px — boite.css (lignes 35, 54 et 55), chargé après
+     style.css, écrasait le plancher de 13 px posé en TEL-7. Ce sont les étiquettes
+     qui disent d'où vient un message : elles doivent se lire debout. */
+  #vue .bo-ligne__t .tag,#vue .bo-genre,#vue .bo-canal,#vue .bo-sens{font-size:var(--fs-meta)}
+}
+
+/* ============================================================================
+   TEL-11 (08/12/2026) · « Modifications non enregistrées » doit se voir sur téléphone.
+   Mesuré sur test-tout.html en 390x844, 360x740, 320x568 et 390x844-clair
+   (registre/tests-crm/scripts/mobile/alerte.js) :
+   compte.js écrit son texte d'état dans .nav__compte small et pose la classe
+   .nav__compte--alerte. En dessous de 900 px, .nav__compte vit dans
+   .nav__plus-panneau, qui est display:none tant que la case « Plus » n'est pas
+   cochée : les cinq messages d'alerte de compte.js mesurent alors
+   « INVISIBLE — display:none sur nav__plus-panneau ». Le seul signal visible est
+   la pastille rouge de 8 x 8 px sur l'icône « Plus » (mesurée 8px x 8px), qui ne
+   dit pas ce qui se passe. Le client croit que c'est enregistré et ferme l'onglet.
+   Correctif : quand une alerte est posée ET que le menu « Plus » est FERMÉ, on
+   réutilise le panneau existant, réduit à la seule ligne d'état. On n'invente
+   aucun texte : c'est celui que compte.js a écrit, quel que soit le message des
+   cinq (dont un avec un compte à rebours), donc on n'écrit jamais de content:"…".
+   Le panneau garde sa position d'origine (absolute, juste au-dessus de la barre du
+   bas, et donc aussi le basculement top: du bloc N12 en paysage) : rien à
+   repositionner. pointer-events:none pour que la bannière n'intercepte aucun appui
+   sur le contenu qui passe derrière ; on y accède en touchant « Plus », qui ouvre
+   le vrai panneau avec le texte complet et « Se déconnecter ».
+   Au-dessus de 900 px rien ne change : ce bloc est dans @media (max-width:900px)
+   seul — pas de (pointer:coarse), parce que sur un grand écran tactile
+   .nav__plus-panneau EST la liste des liens de la barre latérale, et la masquer
+   effacerait la navigation. Remesuré en 1440x900 : identique.
+   ============================================================================ */
+@media (max-width:900px){
+  /* Spécificité 5 classes contre 2 pour la règle d'origine
+     (.nav__plus-case:checked~.nav__plus-panneau) : aucun !important. */
+  .nav__plus-case:not(:checked)~.nav__plus-panneau:has(.nav__compte--alerte){
+    display:grid;grid-template-columns:1fr;gap:0;padding:0;background:none;border:0;
+    box-shadow:none;max-height:none;overflow:visible;pointer-events:none}
+  /* Les liens et le bouton « Chercher » restent cachés : seule l'alerte sort. */
+  .nav__plus-case:not(:checked)~.nav__plus-panneau:has(.nav__compte--alerte)>*{display:none}
+  /* [hidden] est volontairement écrasé ici : deux des cinq alertes de compte.js
+     (stockage local impossible, stockage plein) peuvent tomber avant toute
+     connexion, quand .nav__compte est encore masqué. Une saisie perdue compte plus
+     que l'attribut ; et on ne révèle que la ligne d'état, ni l'e-mail ni le bouton. */
+  .nav__plus-case:not(:checked)~.nav__plus-panneau:has(.nav__compte--alerte)>.nav__compte{
+    display:flex;flex-direction:row;align-items:center;gap:0;grid-column:1/-1;margin:0;
+    padding:11px 13px;border:1px solid var(--rouge);border-radius:14px;
+    background:var(--carte2);box-shadow:0 -10px 30px rgba(0,0,0,.6)}
+  .nav__plus-case:not(:checked)~.nav__plus-panneau:has(.nav__compte--alerte)>.nav__compte>b,
+  .nav__plus-case:not(:checked)~.nav__plus-panneau:has(.nav__compte--alerte)>.nav__compte>button{display:none}
+  /* 13 px (--fs-meta) au lieu des 10 px de .nav__compte small, et le texte s'enroule
+     sur deux lignes au lieu d'être rogné : les messages les plus longs de compte.js
+     font 81 caractères. */
+  .nav__plus-case:not(:checked)~.nav__plus-panneau:has(.nav__compte--alerte)>.nav__compte>small{
+    flex:1 1 auto;font-size:var(--fs-meta);line-height:1.35;color:var(--rouge);
+    white-space:normal;overflow:visible;text-overflow:clip}
+  /* La pastille reste, comme repère quand le panneau est ouvert : légèrement
+     agrandie (8 -> 10 px) pour être vue debout, sans toucher la grille de la barre. */
+  .nav:has(.nav__compte--alerte) .nav__plus i::after{width:10px;height:10px;top:-3px;right:-8px}
+}
+
+/* ============================================================================
+   TEL-12 (08/12/2026) · le « ? » d'aide de chaque page.
+   aide.js pose un bouton `.ai-q` dans le <h1> de TOUTES les pages (et de la fiche
+   contact). Mesuré aux 4 formats téléphone : 22 x 22 px (20 x 20 sur la fiche),
+   1 coin touchable sur 5. C'est le défaut le plus répandu du CRM : il est sur
+   les 15 pages.
+   Agrandir le bouton lui-même écarterait le titre : il est en inline-flex dans un
+   <h1>. On élargit donc la zone de toucher avec un ::after absolu, qui ne prend
+   aucune place dans la mise en page. L'aire de 44 x 44 empiète de 3 px sur le
+   dernier mot du titre, qui n'est pas cliquable : aucun conflit mesuré.
+   aide.css est chargé APRÈS style.css mais ne pose ni position ni ::after sur
+   .ai-q : le préfixe #vue suffit, pas de !important.
+   ============================================================================ */
+@media (max-width:900px),(pointer:coarse){
+  #vue .ai-q{position:relative}
+  /* `inset` part de la boîte de rembourrage, pas de la boîte de bordure : avec
+     box-sizing:border-box et la bordure de 1 px d'aide.css, un bouton de 22 px n'offre
+     que 20 px de boîte de rembourrage. -11px donnait 42 x 42 — mesuré, 2 coins sur 5.
+     -13px donne 46 x 46, un pixel de marge de chaque côté sur les 44 demandés. */
+  #vue .ai-q::after{content:"";position:absolute;inset:-13px}
+  /* .ident .ai-q fait 20 px (aide.css:17), soit 18 px de boîte de rembourrage. */
+  #vue .ident .ai-q::after{inset:-14px}
 }

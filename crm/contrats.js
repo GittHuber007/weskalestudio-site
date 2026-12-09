@@ -365,7 +365,8 @@
     e.textContent = (CT.F.num ? 'N° ' + CT.F.num + ' · ' : 'Nouveau · ') + NOM_STATUT[CT.F.statut] + (CT.sale ? ' · modifications non enregistrées' : '');
   }
   const sali = () => { if (!CT.lecture) { CT.sale = true; majEtat(); } };
-  function reForm(c) { const f = $('.ct-form'); if (f) { const y = f.scrollTop; f.innerHTML = htmlForm(c); f.scrollTop = y; brancherCanvas(); } }
+  /* Le formulaire est redessiné avec un cadre de signature neuf, donc vide : l'ancien trait ne compte plus. */
+  function reForm(c) { const f = $('.ct-form'); if (f) { const y = f.scrollTop; f.innerHTML = htmlForm(c); f.scrollTop = y; CT.dessine = false; brancherCanvas(); } }
 
   function brancher(el, form) {
     form.addEventListener('submit', ev => ev.preventDefault());
@@ -707,6 +708,7 @@
       mod = MODELES_DEFAUT.map(m => ({ ...m })); dessiner(); toast('Trois modèles livrés remis : enregistre pour les garder');
     });
     $('[data-ct-reg-ok]', s).addEventListener('click', () => {
+      if (mod.some(m => !String(m.nom || '').trim())) { toast('Donne un nom à chaque modèle avant d’enregistrer (ou supprime-le)'); return; }
       const propres = mod.filter(m => String(m.nom || '').trim()).slice(0, MAX_MODELES);
       if (!propres.length) { toast('Garde au moins un modèle'); return; }
       ecrireReglages({ modeles: propres, mentions: $('[data-ct-mentions]', s).value.trim(), lieu: $('[data-ct-lieu]', s).value.trim() });

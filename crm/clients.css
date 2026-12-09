@@ -1,0 +1,35 @@
+/* CRM Weskale · module « Accès des clients » (clients.css).
+   Toutes les règles sont préfixées par les classes du module (.cl-…) : rien de style.css
+   ni d'un autre module n'est redéfini. */
+
+.cl-reg { margin-top: 16px; }
+.cl-intro { padding: 0 0 12px; max-width: 72ch; }
+.cl-intro b { color: var(--blanc); font-weight: 600; }
+
+.cl-compte:empty { display: none; }
+
+.cl-hors-ligne { border: 1px solid var(--trait2); border-radius: var(--r); padding: 12px 14px;
+  font-size: var(--fs-petit); color: var(--sourd); background: var(--carte2); margin-bottom: 12px; }
+
+.cl-form { margin-bottom: 10px; }
+.cl-form .champ { width: 100%; }
+.cl-actions { justify-content: flex-end; margin-bottom: 14px; }
+
+.cl-liste { display: block; }
+.cl-ligne { align-items: center; gap: 10px; flex-wrap: wrap; }
+.cl-ligne__t { min-width: 0; flex: 1 1 240px; }
+.cl-ligne__t b { overflow-wrap: anywhere; }
+.cl-ligne__t small { display: block; margin-top: 3px; color: var(--sourd); font-size: var(--fs-meta); }
+.cl-ligne__actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-left: auto; }
+.cl-select { width: 150px; }
+.cl-ligne__actions .btn[disabled], .cl-select[disabled] { opacity: .45; cursor: not-allowed; }
+
+.cl-tag-vu { background: var(--marque-doux); color: var(--marque); border-color: var(--trait2); }
+.cl-tag-jamais { color: var(--sourd); }
+.cl-tag-attente { background: var(--rouge-doux); color: var(--rouge); }
+.cl-tag-moi { border-color: var(--trait-champ); }
+
+@media (max-width: 700px) {
+  .cl-ligne__actions { margin-left: 0; width: 100%; }
+  .cl-select { flex: 1 1 auto; width: auto; }
+}

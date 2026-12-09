@@ -132,11 +132,13 @@
   }
   function prestataire() {
     const r = reglages();
-    return txt(objet(r.identite).entreprise, 80).trim() || txt(objet(r.emetteur).nom, 120).trim() || 'Weskale Studio';
+    /* Aucun nom par défaut : le CRM d'un client ne signe JAMAIS du nom d'un autre. */
+    return txt(objet(r.identite).entreprise, 80).trim() || txt(objet(r.emetteur).nom, 120).trim();
   }
   function remplir(modele, c) {
     const v = { client: nomContact(c) || 'votre entreprise', prestataire: prestataire(), lien: avis().lien };
-    return String(modele).replace(/\{\{(client|prestataire|lien)\}\}/g, (m, k) => v[k] || m);
+    const LIBELLES = { client: 'nom du client', prestataire: 'ton nom ou ton entreprise, dans Réglages', lien: 'lien d’avis, dans Réglages' };
+    return String(modele).replace(/\{\{(client|prestataire|lien)\}\}/g, (m, k) => String(v[k] || '').trim() || '[à compléter : ' + LIBELLES[k] + ']');
   }
   function demanderAvis(c, canal) {
     if (!c) return;

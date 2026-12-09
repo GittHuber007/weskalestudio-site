@@ -1,0 +1,54 @@
+/* CRM Weskale · module « Envoi par e-mail » (envois.js).
+   Toutes les classes sont préfixées ev- ; rien de style.css ni d'un autre module n'est redéfini.
+   L'interrupteur est le nôtre (.ev-bascule) pour que le module ne dépende d'aucun autre CSS. */
+
+/* ---------- boutons posés à côté d'un message préparé ---------- */
+.ev-relance, .ev-rappel, .ev-avis, .ev-modale { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ev-btn { white-space: nowrap; }
+.ev-etat { white-space: nowrap; }
+.ev-note { font-size: var(--fs-meta); color: var(--sourd); line-height: 1.35; }
+.ev-note a { color: var(--marque); text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---------- réglages ---------- */
+.ev-reg .ev-titre { margin: 18px 0 8px; }
+.ev-champ { display: flex; flex-direction: column; gap: 6px; }
+.ev-champ--large { display: block; margin-top: 12px; }
+.ev-champ--large .champ { width: 100%; }
+.ev-inters { display: flex; flex-direction: column; gap: 4px; }
+.ev-inter { display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px; border: 1px solid var(--trait); border-radius: 10px; background: var(--carte2); cursor: pointer; }
+.ev-inter:has(.ev-bascule input:checked) { background: var(--marque-trace); box-shadow: inset 3px 0 0 var(--marque); }
+.ev-inter__t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ev-inter__t b { font-weight: 600; font-size: var(--fs-petit); }
+.ev-inter__t small { color: var(--sourd); font-size: var(--fs-meta); line-height: 1.35; }
+.ev-reg__a { margin-top: 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ev-compteur { white-space: nowrap; }
+
+/* Interrupteur, le nôtre. */
+.ev-bascule { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; min-height: 26px; }
+.ev-bascule input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; z-index: 1; }
+.ev-bascule i { display: block; width: 42px; height: 24px; border-radius: 20px; background: var(--carte); border: 1px solid var(--trait-champ); position: relative; transition: background .15s, border-color .15s; }
+.ev-bascule i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--sourd); transition: transform .15s, background .15s; }
+.ev-bascule input:checked + i { background: var(--marque); border-color: var(--marque); }
+.ev-bascule input:checked + i::after { transform: translateX(18px); background: var(--marque-texte); }
+.ev-bascule input:focus-visible + i { outline: 2px solid var(--marque); outline-offset: 2px; }
+
+/* ---------- historique ---------- */
+.ev-table { overflow-x: auto; }
+.ev-table table { min-width: 620px; }
+.ev-hist .ev-note { margin-top: 10px; }
+
+/* ---------- fiche : e-mails envoyés à ce contact ---------- */
+.ev-liste { display: flex; flex-direction: column; gap: 2px; }
+.ev-ligne { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 12px; border-radius: 10px; background: var(--carte2); flex-wrap: wrap; }
+.ev-ligne__t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ev-ligne__t b { font-weight: 600; font-size: var(--fs-petit); }
+.ev-ligne__t small { color: var(--sourd); font-size: var(--fs-meta); overflow-wrap: anywhere; }
+
+@media (max-width: 900px) {
+  .ev-bascule { min-width: 48px; min-height: 44px; }
+  .ev-inter { padding: 12px; }
+  .ev-btn { min-height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ev-bascule i, .ev-bascule i::after { transition: none; }
+}

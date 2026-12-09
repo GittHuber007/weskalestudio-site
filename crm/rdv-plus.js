@@ -185,7 +185,7 @@
   }
   const deuxCh = n => String(n).padStart(2, '0');
   const utc = t => { const d = new Date(t); return '' + d.getUTCFullYear() + deuxCh(d.getUTCMonth() + 1) + deuxCh(d.getUTCDate()) + 'T' + deuxCh(d.getUTCHours()) + deuxCh(d.getUTCMinutes()) + deuxCh(d.getUTCSeconds()) + 'Z'; };
-  const uidRdv = c => 'rdv-' + String(c.id).replace(/[^\w-]/g, '') + '@crm.weskale';
+  const uidRdv = c => 'rdv-' + String(c.id).replace(/[^\w-]/g, '') + '@crm.local';
 
   function vevent(c, maintenant) {
     const t = tRdv(c);
@@ -193,7 +193,7 @@
     const g = reg(), objet = objetRdv(c), lieu = lieuRdv(c);
     const titre = 'RDV · ' + nomFiche(c) + (objet ? ' · ' + objet : '');
     const desc = [objet ? 'Objet : ' + objet : '', lieu ? 'Lieu : ' + lieu : '',
-      g.organisateur ? 'Avec : ' + g.organisateur : '', 'Fiche client dans le CRM Weskale'].filter(Boolean).join('\n');
+      g.organisateur ? 'Avec : ' + g.organisateur : '', 'Fiche client dans le CRM'].filter(Boolean).join('\n');
     return ['BEGIN:VEVENT',
       'UID:' + uidRdv(c),
       'DTSTAMP:' + utc(maintenant),
@@ -212,7 +212,7 @@
   }
   function calendrier(contacts, maintenant) {
     const n = Number.isFinite(maintenant) ? maintenant : Date.now();
-    const lignes = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Weskale//CRM RDV+//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH']
+    const lignes = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CRM//RDV//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH']
       .concat(contacts.reduce((a, c) => a.concat(vevent(c, n)), []))
       .concat(['END:VCALENDAR']);
     return lignes.map(plier).join('\r\n') + '\r\n';
@@ -391,7 +391,7 @@
     if (t.dataset.rpIcsTous !== undefined) {
       const l = rdvAVenir();
       if (!l.length) { toast('Aucun rendez-vous à venir à exporter'); return; }
-      if (telechargerIcs('rendez-vous-weskale.ics', icsTous())) toast(l.length + ' rendez-vous exporté' + (l.length > 1 ? 's' : ''));
+      if (telechargerIcs('rendez-vous.ics', icsTous())) toast(l.length + ' rendez-vous exporté' + (l.length > 1 ? 's' : ''));
       return;
     }
     if (t.dataset.rpIcs) {

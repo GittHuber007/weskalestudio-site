@@ -1,0 +1,70 @@
+/* Aide intégrée (aide.js). Toutes les classes sont préfixées « ai- » : rien de style.css
+   n'est redéfini, et les variables de couleurs viennent de style.css. */
+
+/* ---------- bouton « ? » dans le titre d'une page ---------- */
+.ai-q {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; margin-left: 8px; padding: 0;
+  font: 600 13px/1 inherit; font-family: inherit;
+  vertical-align: middle;
+  color: var(--sourd, #8a8a8a);
+  background: transparent;
+  border: 1px solid currentColor; border-radius: 50%;
+  cursor: pointer; opacity: .55;
+  transition: opacity .15s, color .15s;
+}
+.ai-q:hover, .ai-q:focus-visible { opacity: 1; color: var(--lime, #c8f751); }
+.ident .ai-q { width: 20px; height: 20px; font-size: 12px; }
+
+/* ---------- panneau d'aide d'une page (dans la fenêtre de l'app) ---------- */
+.ai-panneau__t { margin: 2px 0 10px; }
+.ai-panneau__l { margin: 0 0 14px; padding-left: 18px; }
+.ai-panneau__l li { margin: 4px 0; color: var(--sourd, #8a8a8a); font-size: 13.5px; line-height: 1.5; }
+
+/* ---------- page d'aide ---------- */
+.ai-chercher { margin-bottom: 10px; }
+.ai-chercher .champ { width: 100%; }
+.ai-compte { min-height: 14px; margin: 6px 0 0; color: var(--sourd, #8a8a8a); font-size: 11px; }
+.ai-sommaire { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+
+.ai-sujet { margin-bottom: 14px; }
+.ai-sujet--vise { outline: 1px solid var(--lime, #c8f751); outline-offset: 2px; }
+.ai-reps { display: flex; flex-direction: column; gap: 2px; }
+.ai-rep { padding: 12px 0; border-top: 1px solid var(--trait, rgba(255,255,255,.075)); }
+.ai-rep:first-child { border-top: 0; padding-top: 4px; }
+.ai-rep__q { display: block; font-size: 14.5px; font-weight: 700; }
+.ai-rep__r { margin: 5px 0 0; color: var(--sourd, #8a8a8a); font-size: 13.5px; line-height: 1.6; max-width: 70ch; }
+.ai-rep__l { margin-top: 8px; gap: 6px; flex-wrap: wrap; }
+.ai-rien { padding: 18px 0; }
+.ai-pied { padding: 6px 0 24px; }
+
+/* ---------- visite guidée ---------- */
+.ai-visite { position: fixed; inset: 0; z-index: 90; }
+/* Le voile ne sert qu'à bloquer les clics : c'est l'ombre de l'anneau qui noircit tout sauf la cible. */
+.ai-visite__voile { position: absolute; inset: 0; background: transparent; }
+.ai-visite__anneau {
+  position: fixed; border-radius: 10px; pointer-events: none;
+  border: 2px solid var(--lime, #c8f751);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .66);
+}
+.ai-visite__bulle {
+  position: fixed; max-width: 92vw; padding: 14px 16px;
+  background: var(--carte2, #111311); color: inherit;
+  border: 1px solid var(--trait2, rgba(255,255,255,.15)); border-radius: 12px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .55);
+}
+.ai-visite__bulle b { display: block; font-size: 15px; }
+.ai-visite__bulle p { margin: 6px 0 0; color: var(--sourd, #8a8a8a); font-size: 13.5px; line-height: 1.55; }
+.ai-visite__pied { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.ai-visite__pied .actions { gap: 6px; }
+
+/* ---------- bandeau de proposition ---------- */
+.ai-propose { margin-bottom: 16px; }
+
+@media (max-width: 700px) {
+  .ai-visite__bulle { left: 10px !important; right: 10px; width: auto !important; }
+  .ai-rep__q { font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-q { transition: none; }
+}

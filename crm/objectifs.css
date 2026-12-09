@@ -1,0 +1,74 @@
+/* CRM Weskale · module « Objectifs et rapports » (objectifs.css).
+   .ob-*  : interface dans les vues du CRM (réglages, tableau de bord, Analytics, rapport).
+   .obf-* : la feuille A4 du rapport mensuel, pensée pour l'impression.
+   Rien de style.css n'est redéfini ici : tout est préfixé. */
+
+/* ---------- blocs dans les vues ---------- */
+.ob-p{padding:0 0 10px}
+.ob-lien{color:var(--marque);text-decoration:underline}
+.ob-l__t{flex:1;min-width:0}
+.ob-l__t b{white-space:normal}
+.ob-barre{margin:8px 0 5px}
+.ob-mono{display:block;font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.03em;color:var(--sourd);text-transform:none;line-height:1.5}
+.ob-notes{margin:12px 0 0;font-size:10.5px;letter-spacing:.03em;text-transform:none;line-height:1.6;color:var(--sourd)}
+.ob-kpis{grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 14px}
+.ob-kpi b{font-size:24px}
+.ob-kpi--non b{font-size:18px;color:var(--sourd)}
+.ob-kpi small{display:block;margin-top:6px;line-height:1.45}
+.ob-tableau{overflow-x:auto;margin:0 -18px -18px;padding:0 0 2px}
+.ob-tableau .table{min-width:420px}
+.ob-num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.ob-non{color:var(--sourd);font-size:12.5px}
+.ob-point{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ob-c,var(--sourd));margin-right:7px;vertical-align:middle}
+.ob-bar__a{margin-top:4px}
+.ob-reg{margin-top:16px}
+.ob-reg__intro{padding:0 0 12px}
+.ob-reg__grille{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.ob-champ{display:flex;flex-direction:column;gap:5px;min-width:0}
+.ob-champ .mono{font-size:10.5px}
+.ob-champ .champ{width:100%}
+@media (max-width:700px){.ob-reg__grille,.ob-kpis{grid-template-columns:1fr}.ob-tableau{margin:0 -14px -14px}}
+
+/* ---------- rapport mensuel : fenêtre plein écran ---------- */
+body.ob-ouvert{overflow:hidden}
+.ob-rap{position:fixed;inset:0;z-index:26;background:var(--noir);color:var(--blanc);display:flex;flex-direction:column}
+.ob-rap__barre{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;padding:12px 20px;border-bottom:1px solid var(--trait2);padding-top:max(12px,env(safe-area-inset-top))}
+.ob-rap__t{flex:1 1 220px;min-width:0}
+.ob-rap__t h2{font-size:18px;font-weight:700;letter-spacing:-.01em}
+.ob-rap__corps{flex:1;overflow:auto;display:flex;justify-content:center;padding:20px 16px 40px;background:#0b0c0b}
+
+/* ---------- la feuille A4 ---------- */
+.ob-feuille{width:210mm;min-height:297mm;flex:0 0 auto;background:#fffff4;color:#0b0c0b;padding:13mm 14mm;font-family:"Inter Tight",system-ui,sans-serif;font-size:10.5px;line-height:1.45;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.obf-tete{border-bottom:1.5px solid #0b0c0b;padding-bottom:7px;margin-bottom:12px}
+.obf-sur{font-family:"JetBrains Mono",monospace;font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;color:#4a4f46}
+.obf-tete h1{font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1.05;margin-top:3px;text-transform:capitalize}
+.obf-note{color:#4a4f46;font-size:9px;margin-top:5px;line-height:1.5}
+.obf-s{margin-bottom:11px;break-inside:avoid}
+.obf-s h2{font-family:"JetBrains Mono",monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#0b0c0b;border-bottom:.5px solid #c9c9bd;padding-bottom:3px;margin-bottom:6px;font-weight:600}
+.obf-t{width:100%;border-collapse:collapse;font-size:9.5px}
+.obf-t th{text-align:left;font-family:"JetBrains Mono",monospace;font-size:8px;letter-spacing:.08em;text-transform:uppercase;color:#4a4f46;font-weight:600;padding:2px 6px 3px;border-bottom:.5px solid #c9c9bd}
+.obf-t td{padding:2.5px 6px;border-bottom:.5px solid #e3e3d8;vertical-align:top}
+.obf-t td.ob-num{text-align:right}
+.obf-t th:not(:first-child){text-align:right}
+.obf-ul{margin:0;padding-left:14px}
+.obf-ul li{margin-bottom:2px}
+.obf-ligne{margin-bottom:5px}
+.obf-vide{color:#4a4f46;font-style:italic}
+.obf-pied{margin-top:14px;padding-top:6px;border-top:.5px solid #c9c9bd;font-family:"JetBrains Mono",monospace;font-size:8px;letter-spacing:.1em;text-transform:uppercase;color:#4a4f46}
+@media (max-width:900px){.ob-rap__corps{padding:12px 0 30px}.ob-feuille{transform:scale(.46);transform-origin:top center;margin-bottom:-150mm}}
+
+/* ---------- impression : la feuille seule, une page A4 ---------- */
+@media print{
+  @page{size:A4;margin:0}
+  html,body{height:auto!important;background:#fffff4!important;overflow:visible!important}
+  body.ob-ouvert>:not(.ob-rap){display:none!important}
+  body.ob-ouvert .ob-rap{position:static;display:block;background:none;inset:auto;color:#0b0c0b}
+  body.ob-ouvert .ob-rap__barre{display:none!important}
+  body.ob-ouvert .ob-rap__corps{display:block;overflow:visible;padding:0;background:none}
+  body.ob-ouvert .ob-feuille{width:210mm;min-height:0;height:auto;box-shadow:none;transform:none;margin:0;padding:12mm 13mm}
+}
+
+/* ---------- séparation mesuré / relu (durée du cycle) ---------- */
+.ob-mesure{margin:30px 0 0;font-size:13px;line-height:1.5;color:var(--blanc);border-left:2px solid var(--marque);padding-left:10px}
+.ob-mesure b{font-variant-numeric:tabular-nums}
+.ob-tableau + .ob-notes{margin-top:30px}   /* le tableau déborde de 18 px vers le bas : on rend l'air */

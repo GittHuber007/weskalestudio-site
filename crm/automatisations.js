@@ -38,7 +38,9 @@
   const toutesEtapes = () => etapesDe((typeof D !== 'undefined' && D && D.reglages) || {}).toutes;
   const etapesVisibles = () => { const v = new Set(ETAPES.map(e => e[0])); return toutesEtapes().filter(e => v.has(e[0])); };
   const libEtape = k => lib(toutesEtapes(), k);
-  const etapeOk = k => toutesEtapes().some(e => e[0] === k);
+  /* Une étape existe si elle existe dans N'IMPORTE QUEL pipeline (pas seulement le pipeline affiché) :
+     sinon changer de pipeline actif puis recharger effaçait la cible des règles des autres pipelines. */
+  const etapeOk = k => toutesEtapes().some(e => e[0] === k) || (typeof toutesEtapesCles === 'function' && toutesEtapesCles((typeof D !== 'undefined' && D && D.reglages) || {}).has(k));
   const egal = (a, b) => sansAccents(a) === sansAccents(b);
   const court = (s, n) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
@@ -595,6 +597,8 @@
   function fusionner(g, a) {
     ['nom', 'entreprise', 'email', 'telephone', 'instagram', 'site', 'ville', 'villeCourte', 'pays', 'metier', 'priorite', 'pointCle'].forEach(k => { if (!g[k] && a[k]) g[k] = a[k]; });
     g.tags = [...new Set([...(g.tags || []), ...(a.tags || [])])];
+    if (a.perso && typeof a.perso === 'object') { g.perso = g.perso && typeof g.perso === 'object' ? g.perso : {};
+      Object.entries(a.perso).forEach(([k, v]) => { if (g.perso[k] == null || g.perso[k] === '') g.perso[k] = v; }); }
     if (a.notes && !String(g.notes || '').includes(a.notes)) g.notes = (String(g.notes || '') + '\n' + a.notes).trim();
     ['cle', 'accord', 'desinscrit', 'alcool'].forEach(k => { g[k] = !!(g[k] || a[k]); });
     if (!(Number(g.valeur) > 0) && Number(a.valeur) > 0) { g.valeur = a.valeur; g.devise = a.devise; }
@@ -665,7 +669,9 @@
     }
     if (vue === 'contact') {
       const c = contact(param), b = v.querySelector('[data-relances]');
-      if (c && b) { const n = document.createElement('button'); n.className = b.className; n.textContent = 'Démarrer les relances (J+2, J+4)'; n.dataset.relancesSerie = c.id; b.replaceWith(n); }
+      if (c && b) { const n = document.createElement('button'); n.className = b.className; /* Une seule tâche est créée : la relance 2 n'est posée qu'une fois la relance 1 cochée.
+           Le bouton ne promet plus les deux d'un coup. */
+        n.textContent = 'Démarrer les relances (la 1re à J+2)'; n.dataset.relancesSerie = c.id; b.replaceWith(n); }
     }
   });
   document.addEventListener('click', e => {

@@ -62,7 +62,24 @@ function champPersoHTML(c, f) {
 const texteValPerso = v => v === true ? 'Oui' : v === false ? 'Non' : v == null ? '' : String(v);
 const modeleActuel = () => MODELES_METIER[((typeof D !== 'undefined' && D && D.reglages) || {}).modele] || null;
 const pctAcompte = () => { const r = (D && D.reglages) || {}, m = modeleActuel(); return Number.isFinite(Number(r.acompte)) && r.acompte !== '' && r.acompte != null ? Math.min(100, Math.max(0, Number(r.acompte))) : (m && m.acompte != null ? m.acompte : 50); };
-const deviseDefaut = () => ((D && D.reglages && D.reglages.devise) || DEVISES[0]);
+/* Devise par défaut : l'euro, pas la première de la liste proposée (c'était le dollar).
+   Chaque client choisit la sienne dans Réglages ; celle d'un contact déjà saisi n'est jamais modifiée. */
+const deviseDefaut = () => ((D && D.reglages && D.reglages.devise) || (DEVISES.includes('EUR') ? 'EUR' : DEVISES[0]));
+/* Rôle d'équipe : un commercial ne voit que les contacts qui lui sont attribués. Avant, le filtre
+   n'agissait que sur l'écran : l'export CSV, l'export du journal et la sauvegarde complète
+   sortaient TOUT, y compris les fiches et les notes du patron. Les exports respectent le rôle.
+   À savoir et à dire au client : ce n'est pas un coffre-fort. Les données de l'espace restent dans
+   la mémoire du navigateur de ce membre ; quelqu'un qui sait ouvrir les outils du navigateur les
+   atteindrait. Pour une vraie séparation, il faut un espace par personne. */
+const visibleEquipe = c => !c || !(window.Equipe && typeof Equipe.visible === 'function') || Equipe.visible(c);
+const equipeRestreint = () => !!(window.Equipe && typeof Equipe.role === 'function' && Equipe.role() !== 'patron');
+/* Nom des fichiers exportés : celui du client. Jamais « weskale » dans le dossier d'un autre. */
+function prefixeFichier() {
+  const r = (D && D.reglages) || {}, id = r.identite && typeof r.identite === 'object' ? r.identite : {}, em = r.emetteur && typeof r.emetteur === 'object' ? r.emetteur : {};
+  const s = String(id.entreprise || em.nom || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+  return s || 'crm';
+}
 const modules = () => ({ prospection: true, suiviProjet: true, appels: true, ...(((typeof D !== 'undefined' && D && D.reglages) || {}).modules || {}) });
 function etapesDe(r, pid) {
   const e = confEtapes(r, pid) || {}, noms = e.noms || {}, cach = new Set(e.cachees || []);
@@ -261,7 +278,7 @@ function nettoyer(n) {
     if (!Array.isArray(c.tags)) c.tags = [];
     if (c.perso && typeof c.perso === 'object' && !Array.isArray(c.perso)) {
       const pp = {};
-      Object.entries(c.perso).slice(0, 40).forEach(([k, v]) => { if (/^f-[\w-]{1,40}$/.test(k) && (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') && v !== '') pp[k] = typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, '').slice(0, 300) : v; });
+      Object.entries(c.perso).slice(0, 40).forEach(([k, v]) => { if (/^f-[\w-]{1,40}$/.test(k) && (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') && v !== '') pp[k] = typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, 5000) : v; });
       if (Object.keys(pp).length) c.perso = pp; else delete c.perso;
     } else if (c.perso != null) delete c.perso;
     return c;
@@ -366,13 +383,17 @@ const CRM = window.CRM = { ecoute: {}, passe: {},
   on(n, f) { (this.ecoute[n] = this.ecoute[n] || []).push(f);
     if (n === 'chargement' && this.passe[n]) { try { f(this.passe[n]); } catch (e) { console.warn('Module CRM (' + n + ') :', e); } } },
   emit(n, x) { x = x || {}; if (n === 'chargement') this.passe[n] = x; (this.ecoute[n] || []).forEach(f => { try { f(x); } catch (e) { console.warn('Module CRM (' + n + ') :', e); } }); } };
-function journal(contactId, type, texte, auto) { D.evenements.push({ id: uid(), contact: contactId, type, texte, quand: Date.now(), ...(auto ? { auto: true } : {}) }); }
+/* `plus` ajoute des champs bruts à la ligne de journal. Sert au temps passé par étape :
+   le texte ne contient que le NOM affiché d'une étape, qui peut être renommé ou ambigu entre
+   deux pipelines ; la clé, elle, ne bouge jamais. Les anciennes lignes n'en ont pas : qui les lit
+   doit retomber sur le texte. */
+function journal(contactId, type, texte, auto, plus) { D.evenements.push({ id: uid(), contact: contactId, type, texte, quand: Date.now(), ...(auto ? { auto: true } : {}), ...(plus || {}) }); }
 function changerEtape(c, etape, silencieux, sansSauver, enLot) {
   if (c.etape === etape) return;
   const avant = c.etape, majAvant = c.maj, signeAvant = c.signeLe;
   const projetAvant = c.projet ? JSON.parse(JSON.stringify(c.projet)) : undefined;
   const tachesAvant = new Set(D.taches.map(t => t.id)), evtsAvant = D.evenements.length;
-  journal(c.id, 'etape', 'Étape : ' + nomEtape(c.etape) + ' → ' + nomEtape(etape));
+  journal(c.id, 'etape', 'Étape : ' + nomEtape(c.etape) + ' → ' + nomEtape(etape), false, { de: c.etape, vers: etape, pipeline: c.pipeline || '' });
   c.etape = etape; c.maj = Date.now();
   if (etape === 'signe' && !c.signeLe) c.signeLe = Date.now();
   if (etape === 'signe') { const p = projetDe(c); if (!p.signe) p.signe = versIso(Date.now()); }
@@ -580,6 +601,9 @@ function brancherSuivi(c) {
 /* ---------- routeur ---------- */
 const VUES = { agenda: vAgenda, tableau: vTableau, pipeline: vPipeline, prospection: vProspection, devis: vDevis, contacts: vContacts, contact: vFiche, taches: vTaches, appels: vAppels, suivi: vSuivi, analytics: vAnalytics, reglages: vReglages };
 function route() {
+  /* Compte indisponible (bibliothèque de connexion absente) : charger() n'a pas rendu la main,
+     D n'existe pas encore. Un clic dans la navigation ne doit pas lever une erreur. */
+  if (!D) return;
   appliquerReglages();
   /* Mémorise l'élément qui a le focus pour le lui rendre après le nouveau rendu (même page). */
   route.focus = (() => { const a = document.activeElement; if (!a || a === document.body || !a.closest('#vue')) return null; const d = [...a.attributes].find(x => x.name.startsWith('data-')); return d ? '[' + d.name + '="' + CSS.escape(d.value) + '"]' : null; })();
@@ -731,7 +755,7 @@ function vContacts() {
   const tousCoches = cs.length && cs.slice(0, FC.limite).every(c => FC.sel.has(c.id));
   return `<div class="tete"><div><h1>Contacts</h1><p>${D.contacts.length} contacts · ${cs.length} affichés</p></div>
     <div class="actions"><label class="btn">Importer un CSV<input type="file" accept=".csv,text/csv" data-import hidden></label><button class="btn" data-export>Exporter</button><button class="btn btn--lime" data-nouveau>+ Contact</button></div></div>
-  <div class="filtres"><input class="champ" style="flex:1;min-width:200px" placeholder="Rechercher un nom, une entreprise, un tag…" value="${esc(FC.q)}" data-fc="q">
+  <div class="filtres"><input class="champ" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" style="flex:1;min-width:200px" placeholder="Rechercher un nom, une entreprise, un tag…" value="${esc(FC.q)}" data-fc="q">
     <select class="champ" data-fc="etape"><option value="">Toutes les étapes</option>${ETAPES.map(([k, l]) => `<option value="${k}" ${FC.etape === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <select class="champ" data-fc="metier"><option value="">Tous les métiers</option>${listeMetiers().map(m => `<option ${FC.metier === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>
     <select class="champ" data-fc="pays"><option value="">Tous les pays</option>${pays.map(p => `<option ${FC.pays === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
@@ -962,12 +986,12 @@ function vProspection() {
     ${menu('metier', '3 · Corps de métier', 'Tous les métiers (' + l2.length + ')', metiersMenu)}
     <div class="actions" style="align-self:flex-end;gap:6px">${(D.metiers || []).includes(FPR.metier) ? `<button class="btn btn--petit" data-renommer-metier="${esc(FPR.metier)}">✎ Renommer</button><button class="btn btn--petit btn--danger" data-supprimer-metier="${esc(FPR.metier)}">Supprimer</button>` : ''}<button class="btn btn--petit" data-ajouter-metier>+ Ajouter un métier</button></div>
   </div>
-  <div class="filtres" style="margin-top:12px"><input class="champ" style="flex:1;min-width:200px" placeholder="Rechercher (nom, tag…)" value="${esc(FPR.q)}" data-fpr="q">
+  <div class="filtres" style="margin-top:12px"><input class="champ" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" style="flex:1;min-width:200px" placeholder="Rechercher (nom, tag…)" value="${esc(FPR.q)}" data-fpr="q">
     <select class="champ" data-fpr="source"><option value="">Toutes les sources</option>${SOURCES.map(s => `<option ${FPR.source === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
     ${FPR.pays || FPR.ville || FPR.metier || FPR.q || FPR.source ? '<button class="btn btn--petit" data-fpr-raz>Tout effacer</button>' : ''}</div>
   <p class="mono" style="margin:6px 0 10px">${[FPR.pays, FPR.ville, FPR.metier].filter(Boolean).map(esc).join(' › ') || 'Tous'} · ${l.length} contact${l.length > 1 ? 's' : ''}</p>
   <div class="bloc" style="padding:0;overflow-x:auto"><table class="table"><thead><tr><th>Contact</th><th class="cache-m">Ville</th><th class="cache-m">Métier</th><th>Joindre</th><th></th></tr></thead><tbody>
-  ${l.slice(0, FPR.limite).map(c => `<tr><td><a href="#/contact/${c.id}"><b>${esc(nomContact(c))}</b></a><br><small class="mono">${esc((c.nom || '').slice(0, 60))}</small></td><td class="cache-m">${esc(villeDe(c))}<br><small class="mono">${esc(paysDe(c))}</small></td><td class="cache-m"><span class="tag">${esc(metierDe(c))}</span></td>
+  ${l.slice(0, FPR.limite).map(c => `<tr class="cliquable" data-ouvrir="${c.id}"><td><a href="#/contact/${c.id}"><b>${esc(nomContact(c))}</b></a><br><small class="mono">${esc((c.nom || '').slice(0, 60))}</small></td><td class="cache-m">${esc(villeDe(c))}<br><small class="mono">${esc(paysDe(c))}</small></td><td class="cache-m"><span class="tag">${esc(metierDe(c))}</span></td>
     <td><small>${c.telephone ? `<a href="tel:${esc(premierTel(c).replace(/[^\d+]/g, ''))}">${esc(c.telephone)}</a><br>` : ''}${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a><br>` : ''}${c.instagram ? esc(c.instagram) : ''}</small></td>
     <td style="white-space:nowrap"><button class="btn btn--petit" data-noter-appel="${c.id}">☎ Appel</button> ${c.etape === 'a-contacter' ? `<button class="btn btn--petit" data-marquer-contacte="${c.id}">Contacté</button>` : `<button class="btn btn--petit" data-relance-demain="${c.id}">Relancer demain</button>`}</td></tr>`).join('') || '<tr><td colspan="5" class="vide">Personne pour cette sélection.</td></tr>'}
   </tbody></table></div>
@@ -1036,7 +1060,7 @@ function vAppels() {
   </div>
   <div class="grille2">
     <section class="bloc"><h2>Journal des appels <span class="tag">${l.length}</span></h2><div class="liste">${l.slice(0, 60).map(a => { const c = contact(a.contact);
-      return `<div class="ligne"><div class="ligne__t"><b>${c ? `<a href="#/contact/${c.id}">${esc(nomContact(c))}</a>` : 'Contact supprimé'}</b><small>${fmtHeure(a.quand)}${a.duree ? ' · ' + a.duree + ' min' : ''}${a.note ? ' · ' + esc(a.note.slice(0, 110)) : ''}</small></div><span class="tag ${JOINTS.includes(a.issue) ? 'tag--lime' : ''}">${nomIssue(a.issue)}</span></div>`; }).join('') || '<p class="vide">Aucun appel noté.</p>'}</div></section>
+      return `<div class="ligne${c ? ' cliquable' : ''}"${c ? ` data-ouvrir="${c.id}"` : ''}><div class="ligne__t"><b>${c ? `<a href="#/contact/${c.id}">${esc(nomContact(c))}</a>` : 'Contact supprimé'}</b><small>${fmtHeure(a.quand)}${a.duree ? ' · ' + a.duree + ' min' : ''}${a.note ? ' · ' + esc(a.note.slice(0, 110)) : ''}</small></div><span class="tag ${JOINTS.includes(a.issue) ? 'tag--lime' : ''}">${nomIssue(a.issue)}</span></div>`; }).join('') || '<p class="vide">Aucun appel noté.</p>'}</div></section>
     <section class="bloc"><h2>À appeler <span class="tag">${aAppeler.length}</span></h2><div class="liste">${aAppeler.map(t => { const c = contact(t.contact);
       return `<div class="ligne"><div class="ligne__t"><b>${esc(t.titre)}</b><small>${c ? `<a href="#/contact/${c.id}">${esc(nomContact(c))}</a>${c.telephone ? ' · <a href="tel:' + esc(premierTel(c).replace(/[^\d+]/g, '')) + '">' + esc(c.telephone) + '</a>' : ''} · ` : ''}${t.echeance < aj ? '<span class="retard">en retard · </span>' : ''}${fmtDate(t.echeance)}</small></div>${c ? `<button class="btn btn--petit" data-noter-appel="${c.id}">Noter</button>` : ''}</div>`; }).join('') || '<p class="vide">Aucun appel prévu.</p>'}</div></section>
   </div>`;
@@ -1053,7 +1077,8 @@ function vSuivi() {
   const sansTache = D.contacts.filter(c => ACTIFS.includes(c.etape) && !avecTache.has(c.id) && !idsOublies.has(c.id));
   const devis = D.contacts.filter(c => c.etape === 'devis' && !(c.projet && c.projet.devisEnvoi && finDevis(c.projet) < aj));
   const jours = [...Array(7)].map((_, i) => aj + i * JOUR);
-  const ligneC = (c, info) => `<div class="ligne"><div class="ligne__t"><b><a href="#/contact/${c.id}">${esc(nomContact(c))}</a></b><small>${nomEtape(c.etape)} · ${info}</small></div><button class="btn btn--petit" data-relance-demain="${c.id}">Relancer demain</button></div>`;
+  /* Ligne entière cliquable : sur téléphone, le nom seul est une cible trop petite. */
+  const ligneC = (c, info) => `<div class="ligne cliquable" data-ouvrir="${c.id}"><div class="ligne__t"><b><a href="#/contact/${c.id}">${esc(nomContact(c))}</a></b><small>${nomEtape(c.etape)} · ${info}</small></div><button class="btn btn--petit" data-relance-demain="${c.id}">Relancer demain</button></div>`;
   return `<div class="tete"><div><h1>Suivi</h1><p>Personne ne doit tomber entre les mailles : chaque contact actif a une prochaine action.</p></div></div>
   <div class="kpis">
     <div class="kpi ${retard.length ? 'kpi--alerte' : ''}"><span class="mono">Relances en retard</span><b>${retard.length}</b><small>tâches dépassées</small></div>
@@ -1119,14 +1144,14 @@ function vAnalytics() {
 /* Journal de l'espace : tout ce qui a été fait, cherchable et exportable. */
 function journalFiltre() {
   const q = sansAccents(FJ.q);
-  return D.evenements.filter(e => { if (!q) return true; const c = contact(e.contact); return sansAccents([e.texte, e.type, c ? nomContact(c) : ''].join(' ')).includes(q); })
+  return D.evenements.filter(e => { const c = contact(e.contact); if (!visibleEquipe(c)) return false; if (!q) return true; return sansAccents([e.texte, e.type, c ? nomContact(c) : ''].join(' ')).includes(q); })
     .sort((a, b) => b.quand - a.quand);
 }
 function blocJournal() {
   const l = journalFiltre(), vus = l.slice(0, FJ.limite);
   return `<section class="bloc" style="margin-top:16px"><h2>Journal de l'espace <button class="btn btn--petit" data-export-journal>Exporter le journal</button></h2>
     <p class="mono" style="font-size:11px;margin:0 0 10px">Tout ce qui a été fait, du plus récent au plus ancien. ${D.evenements.length} ligne${D.evenements.length > 1 ? 's' : ''} au total${FJ.q ? ' · ' + l.length + ' trouvée' + (l.length > 1 ? 's' : '') : ''}.</p>
-    <input class="champ" style="width:100%;margin-bottom:10px" placeholder="Chercher dans le journal (nom, action…)" value="${esc(FJ.q)}" data-fj="q">
+    <input class="champ" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" style="width:100%;margin-bottom:10px" placeholder="Chercher dans le journal (nom, action…)" value="${esc(FJ.q)}" data-fj="q">
     <div class="liste">${vus.map(e => { const c = contact(e.contact);
       return `<div class="ligne"><div class="ligne__t" style="flex:1"><b>${esc(e.texte || e.type)}</b><small>${c ? `<a href="#/contact/${c.id}">${esc(nomContact(c))}</a> · ` : 'contact supprimé · '}${fmtHeure(e.quand)}</small></div>${e.auto ? '<span class="tag">auto</span>' : ''}</div>`; }).join('') || '<p class="vide">Aucune ligne ne correspond.</p>'}</div>
     ${l.length > FJ.limite ? `<div class="actions" style="justify-content:center;margin-top:10px"><button class="btn btn--petit" data-journal-plus>Afficher ${Math.min(60, l.length - FJ.limite)} de plus (${l.length - FJ.limite} restantes)</button></div>` : ''}</section>`;
@@ -1137,7 +1162,7 @@ function exporterJournal() {
   const liste = journalFiltre();   /* on exporte ce que la recherche affiche, pas tout le journal */
   const lignes = liste.map(e => { const c = contact(e.contact);
     return [new Date(e.quand).toISOString(), c ? nomContact(c) : '', e.type || '', e.texte || '', e.auto ? 'automatique' : 'manuel'].map(q).join(';'); });
-  telecharger('crm-weskale-journal.csv', '\ufeff' + [['Date', 'Contact', 'Type', 'Action', 'Origine'].map(q).join(';'), ...lignes].join('\n'), 'text/csv');
+  telecharger(prefixeFichier() + '-journal.csv', '\ufeff' + [['Date', 'Contact', 'Type', 'Action', 'Origine'].map(q).join(';'), ...lignes].join('\n'), 'text/csv');
   toast(liste.length + ' ligne' + (liste.length > 1 ? 's' : '') + ' exportée' + (liste.length > 1 ? 's' : '') + (FJ.q ? ' (recherche en cours)' : ''));
 }
 
@@ -1177,7 +1202,10 @@ function blocRdv(c) {
     ${r.quand ? '<div class="actions" style="margin-top:10px"><button class="btn btn--petit" data-rdv-fait>Rendez-vous tenu</button><button class="btn btn--petit" data-rdv-absent>Pas venu</button><button class="btn btn--petit" data-rdv-annule>Annuler le rendez-vous</button></div>' : ''}</section>`;
 }
 function brancherRdv(c) {
-  document.querySelectorAll('[data-rdv]').forEach(el => el.addEventListener('change', () => {
+  /* La date se valide à la sortie du champ (ou Entrée), pas à chaque frappe : Chrome déclenche « change »
+     dès que la saisie au clavier forme une date valide (« 01/12 14:03 » en tapant « 15/12 14:30 »). */
+  const valider = el => {
+    if (el.dataset.rdv === 'quand' && el.value.trim() === String((c.rdv || {}).quand || '')) return;
     c.rdv = { ...(c.rdv || { lieu: lieux()[0] }), [el.dataset.rdv]: el.value.trim() };
     if (el.dataset.rdv === 'quand' && el.value) {
       journal(c.id, 'note', 'Rendez-vous fixé : ' + new Date(el.value).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + ' · ' + (c.rdv.lieu || ''));
@@ -1186,10 +1214,19 @@ function brancherRdv(c) {
       CRM.emit('rdv', { c, type: 'fixe' });
     }
     c.maj = Date.now(); sauver(); route();
-  }));
+  };
+  document.querySelectorAll('[data-rdv]').forEach(el => {
+    if (el.dataset.rdv !== 'quand') { el.addEventListener('change', () => valider(el)); return; }
+    /* Choix au calendrier : « change » arrive une fois, on enregistre après 700 ms sans autre changement.
+       Saisie au clavier : chaque chiffre relance l'attente, seule la date finale compte. */
+    let attente = null;
+    el.addEventListener('change', () => { clearTimeout(attente); attente = setTimeout(() => valider(el), 700); });
+    el.addEventListener('blur', () => { clearTimeout(attente); valider(el); });
+    el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } });
+  });
   const f = $('[data-rdv-fait]'); if (f) f.addEventListener('click', () => { journal(c.id, 'note', 'Rendez-vous tenu' + (c.rdv.objet ? ' : ' + c.rdv.objet : '')); const o = rang; if (o(c.etape) < o('appel')) changerEtape(c, 'appel', true); delete c.rdv; c.maj = Date.now(); sauver(); route(); toast('Rendez-vous noté comme tenu'); CRM.emit('rdv', { c, type: 'tenu' }); sauver(); });
   const ab = $('[data-rdv-absent]'); if (ab) ab.addEventListener('click', () => { journal(c.id, 'note', 'Rendez-vous manqué : le client n’est pas venu'); const quandRdv = String((c.rdv || {}).quand || ''); delete c.rdv; if (!estExclu(c)) tacheAuto(c, 'absent', 'Relancer ' + nomContact(c) + ' : rendez-vous manqué', debutJour(Date.now()) + JOUR + 10 * 36e5, quandRdv); c.maj = Date.now(); sauver(); route(); toast('Rendez-vous manqué noté · relance demain'); CRM.emit('rdv', { c, type: 'manque' }); sauver(); });
-  const a = $('[data-rdv-annule]'); if (a) a.addEventListener('click', () => { journal(c.id, 'note', 'Rendez-vous annulé'); delete c.rdv; c.maj = Date.now(); sauver(); route(); });
+  const a = $('[data-rdv-annule]'); if (a) a.addEventListener('click', () => { if (!confirm('Annuler ce rendez-vous ? La date, le lieu et l’objet seront effacés.')) return; journal(c.id, 'note', 'Rendez-vous annulé'); delete c.rdv; c.maj = Date.now(); sauver(); route(); });
 }
 function remplirModele(texte, c) {
   const p = c.projet || {};
@@ -1216,7 +1253,7 @@ function noterMessage(c, canal) { const m = (D.modeles || [])[+$('[data-msg-mode
 
 /* ---------- recherche globale (⌘K) ---------- */
 function modaleRecherche() {
-  $('#modale').innerHTML = `<div class="recherche"><input class="champ" data-rech placeholder="Rechercher un contact, une entreprise, un téléphone, un tag…" autocomplete="off"><div class="liste" data-rech-res></div><p class="mono" style="margin-top:8px">↑ ↓ pour choisir · Entrée pour ouvrir · Échap pour fermer</p></div>`;
+  $('#modale').innerHTML = `<div class="recherche"><input class="champ" data-rech type="text" inputmode="search" enterkeyhint="search" placeholder="Rechercher un contact, une entreprise, un téléphone, un tag…" autocomplete="off"><div class="liste" data-rech-res></div><p class="mono" style="margin-top:8px">↑ ↓ pour choisir · Entrée pour ouvrir · Échap pour fermer</p></div>`;
   $('#voile').hidden = false; const i = $('[data-rech]'); i.focus(); let pos = 0, res = [];
   const maj = () => { const q = i.value.trim().toLowerCase();
     const qd = q.replace(/\D/g, '');
@@ -1526,7 +1563,7 @@ function importerLignes(l, i, persoCols) {
       tags: [...new Set([...g('tags').split(/[,;|]/).map(x => x.trim()).filter(Boolean), 'import'])], notes: g('notes'), cree: Date.now(), maj: Date.now(), accord: false, desinscrit: vrai(g('desinscrit')), alcool: vrai(g('alcool')) };
     if (persoCols.length) { const pp = {};
       persoCols.forEach(({ f, k }) => { const brut = (r[k] || '').trim(); if (!brut) return;
-        pp[f.cle] = f.type === 'nombre' ? lireMontant(brut) : f.type === 'case' ? vrai(brut) : brut.slice(0, 300); });
+        pp[f.cle] = f.type === 'nombre' ? lireMontant(brut) : f.type === 'case' ? vrai(brut) : brut.slice(0, f.type === 'zone' ? 5000 : 300); });
       if (Object.keys(pp).length) c.perso = pp; }
     if (!g('nom') && !g('prenom') && !g('famille') && !c.entreprise && !c.email && !c.telephone && !c.instagram) { vides++; return; }
     if (estDesinscrit(c)) { desins++; return; }
@@ -1543,10 +1580,12 @@ function importerLignes(l, i, persoCols) {
 }
 function telecharger(nom, contenu, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([contenu], { type })); a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
 function exporterCSV() {
-  const cols = ['nom', 'entreprise', 'etape', 'source', 'metier', 'ville', 'pays', 'valeur', 'devise', 'email', 'telephone', 'instagram', 'site', 'tags', 'notes', 'accord', 'desinscrit', 'alcool'];
+  /* « alcool » n'est exporté que pour le propriétaire : la case est cachée aux clients, la colonne aussi. */
+  const cols = ['nom', 'entreprise', 'etape', 'source', 'metier', 'ville', 'pays', 'valeur', 'devise', 'email', 'telephone', 'instagram', 'site', 'tags', 'notes', 'accord', 'desinscrit',
+    ...(window.Compte && Compte.role !== 'proprietaire' ? [] : ['alcool'])];
   const perso = champsPerso();
   const q = v => { let x = String(Array.isArray(v) ? v.join(', ') : v ?? ''); if (/^[=+\-@\t\r]/.test(x)) x = "'" + x; return '"' + x.replace(/"/g, '""') + '"'; };
-  telecharger('crm-weskale-contacts.csv', '﻿' + [[...cols, ...perso.map(f => f.nom)].map(q).join(';'), ...D.contacts.map(c => [...cols.map(k => q(k === 'etape' ? nomEtape(c[k]) : c[k])), ...perso.map(f => q(texteValPerso(valPerso(c, f.cle))))].join(';'))].join('\n'), 'text/csv');
+  telecharger(prefixeFichier() + '-contacts.csv', '﻿' + [[...cols, ...perso.map(f => f.nom)].map(q).join(';'), ...D.contacts.filter(visibleEquipe).map(c => [...cols.map(k => q(k === 'etape' ? nomEtape(c[k]) : c[k])), ...perso.map(f => q(texteValPerso(valPerso(c, f.cle))))].join(';'))].join('\n'), 'text/csv');
 }
 
 /* ---------- événements globaux ---------- */
@@ -1606,11 +1645,17 @@ document.addEventListener('click', e => {
     else { D.taches.push({ id: uid(), contact: c.id, titre: 'Relancer ' + nomContact(c), echeance: dem, fait: false, cree: Date.now() }); journal(c.id, 'tache', 'Relance planifiée pour demain'); } sauver(); toast('Relance planifiée demain'); route(); }
   else if (t.dataset.nouveau !== undefined) modaleNouveau();
   else if (t.dataset.coche) { const x = D.taches.find(y => y.id === t.dataset.coche); x.fait = !x.fait; if (x.fait) x.faitLe = Date.now(); else delete x.faitLe; if (x.fait) { journal(x.contact, 'tache', 'Tâche terminée : ' + x.titre); CRM.emit('tache-faite', { t: x }); } sauver(); route(); }
-  else if (t.dataset.ouvrir) { $('#voile').hidden = true; location.hash = '#/contact/' + t.dataset.ouvrir; }
+  /* Ligne entière cliquable : un toucher sur un lien tel:, mailto: ou externe déclencherait
+     à la fois l'appel et la navigation vers la fiche. Le lien gagne, la ligne se tait. */
+  else if (t.dataset.ouvrir) { if (e.target.closest('a[href^="tel:"],a[href^="mailto:"],a[href^="http"]')) return; $('#voile').hidden = true; location.hash = '#/contact/' + t.dataset.ouvrir; }
   else if (t.dataset.fermer !== undefined) $('#voile').hidden = true;
   else if (t.dataset.creer !== undefined) creerDepuisModale();
   else if (t.dataset.export !== undefined) exporterCSV();
-  else if (t.dataset.sauvegarde !== undefined) { D.derniereSauvegarde = Date.now(); sauver(); telecharger('crm-weskale-sauvegarde-' + versIso(Date.now()) + '.json', JSON.stringify(D, null, 1), 'application/json'); route(); }
+  /* La sauvegarde complète sort TOUT l'espace : réservée au patron. Un commercial exporte ses contacts en CSV. */
+  else if (t.dataset.sauvegarde !== undefined) {
+    if (equipeRestreint()) { toast('La sauvegarde complète de l’espace est réservée au patron. Tu peux exporter tes contacts en CSV depuis la page Contacts.'); return; }
+    D.derniereSauvegarde = Date.now(); sauver(); telecharger(prefixeFichier() + '-sauvegarde-' + versIso(Date.now()) + '.json', JSON.stringify(D, null, 1), 'application/json'); route();
+  }
   else if (t.dataset.reinit !== undefined) { if (confirm('Remplacer toutes les données par la démonstration ?')) { D = nettoyer(demo()); migrerAppels(); sauver(); route(); toast('Démonstration remise'); } }
   else if (t.dataset.recharger !== undefined) { if (confirm('Remplacer les données de ce navigateur par la dernière compilation Weskale ?')) chargerWeskale().then(w => { if (w) { D = nettoyer(w); migrerAppels(); sauver(); route(); toast(D.contacts.length + ' contacts chargés'); } else toast('Fichier introuvable'); }); }
   else if (t.dataset.voirEtape) { Object.assign(FC, { etape: t.dataset.voirEtape, q: '', source: '', metier: '', pays: '', cles: false, limite: 150 }); FC.sel = new Set(); }
@@ -1666,5 +1711,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { const k = 
 charger().then(() => { majPastille();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', route, { once: true });
   else route(); });
-/* App installable (écran d'accueil du téléphone) : seulement en ligne, en https. */
-if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+/* App installable (écran d'accueil du téléphone). `isSecureContext` plutôt que « https: » :
+   127.0.0.1 est une origine sûre, c'est ce qui permet de tester ce mécanisme en local —
+   sans quoi il ne l'était jamais. */
+if ('serviceWorker' in navigator && window.isSecureContext) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

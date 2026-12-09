@@ -211,15 +211,18 @@
     const r = D.reglages || {};
     const e = (r.emetteur && typeof r.emetteur === 'object' && r.emetteur.nom) || '';
     const i = (r.identite && typeof r.identite === 'object' && r.identite.entreprise) || '';
-    return String(e || i || 'Weskale Studio').trim();
+    /* Aucun nom par défaut : le CRM d'un client ne signe JAMAIS du nom d'un autre.
+       Tant que le client n'a pas rempli son nom dans Réglages, le brouillon le lui dit en clair. */
+    return String(e || i).trim();
   }
   function nomClient(c) {
     const p = String(c.nom || '').trim().split(/\s+/)[0];
     return p || String(c.entreprise || '').trim() || nomContact(c);
   }
+  const LIBELLES = { client: 'nom du client', prestataire: 'ton nom ou ton entreprise, dans Réglages' };
   function remplir(t, c) {
     const v = { client: nomClient(c), prestataire: nomPrestataire() };
-    return String(t).replace(/\{\{(\w+)\}\}/g, (m, k) => (k in v && String(v[k]).trim()) ? v[k] : '[à compléter : ' + k + ']');
+    return String(t).replace(/\{\{(\w+)\}\}/g, (m, k) => (k in v && String(v[k]).trim()) ? v[k] : '[à compléter : ' + (LIBELLES[k] || k) + ']');
   }
 
   /* ---------- vue ---------- */

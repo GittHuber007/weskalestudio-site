@@ -69,6 +69,9 @@ export function murEnUtc(fuseau, y, m, d, h, mi) {
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$|^24:00$/;
 const enMin = s => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
 const borne = (v, min, max, def) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def; };
+/* Un jour fermé doit être une date qui existe : « 2026-13-45 » et « 2026-02-30 » sont écartés.
+   Date.parse est testé AVANT toISOString, qui lance une exception sur une date impossible. */
+const jourSur = f => /^\d{4}-\d{2}-\d{2}$/.test(f) && Number.isFinite(Date.parse(f + 'T00:00:00Z')) && new Date(f + 'T00:00:00Z').toISOString().slice(0, 10) === f;
 
 /* Réglages de disponibilité nettoyés. Toute valeur inconnue ou hors bornes est remplacée ou ignorée.
    Forme : { actif, fuseau, duree, pas, delaiMin, horizon, tampon, jours: { '1': [['09:00','12:30'], …], … }, fermes: ['AAAA-MM-JJ'], lieu, titre } */
@@ -90,7 +93,7 @@ export function normaliserDispo(x) {
     horizon: borne(x.horizon, 1, 60, 21),
     tampon: borne(x.tampon, 0, 120, 0),
     jours,
-    fermes: Array.isArray(x.fermes) ? [...new Set(x.fermes.filter(f => typeof f === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f)))].slice(0, 400) : [],
+    fermes: Array.isArray(x.fermes) ? [...new Set(x.fermes.filter(f => typeof f === 'string' && jourSur(f)))].slice(0, 400) : [],
     lieu: typeof x.lieu === 'string' ? x.lieu.slice(0, 60) : '',
     titre: typeof x.titre === 'string' ? x.titre.slice(0, 80) : ''
   };

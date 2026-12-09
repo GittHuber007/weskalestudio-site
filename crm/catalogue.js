@@ -170,7 +170,9 @@
   }
 
   /* ---------- CSV : ref;nom;description;prix;unite;tva ---------- */
-  const champCsv = s => { const v = String(s == null ? '' : s); return /[;"\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  /* Comme app.js : une cellule qui commence par = + - @ ou une tabulation est désamorcée,
+     sinon Excel et LibreOffice l'exécutent à l'ouverture du fichier. */
+  const champCsv = s => { let v = String(s == null ? '' : s); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[;"\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   function exportCsv() {
     const l = [COLONNES.join(';')];
     articles().forEach(a => l.push([a.ref, a.nom, a.desc, ecrirePrix(a.prix), a.unite, ecrirePrix(a.tva)].map(champCsv).join(';')));
@@ -282,7 +284,7 @@
     return '<h2>Catalogue <span class="tag" data-cat-nb>' + arts.length + '</span>' +
       '<button type="button" class="btn btn--petit btn--lime" data-cat-nouveau>+ Article</button></h2>' +
       '<p class="vide cat-intro">Tes produits et prestations avec leur prix. Dans un devis ou une facture, le bouton « Catalogue » insère la ligne en un clic. ' + MAX_ART + ' articles au plus.</p>' +
-      '<input class="champ cat-q" data-cat-q value="' + esc(CE.q) + '" placeholder="Rechercher dans le catalogue…" aria-label="Rechercher dans le catalogue">' +
+      '<input class="champ cat-q" data-cat-q type="text" inputmode="search" enterkeyhint="search" autocomplete="off" value="' + esc(CE.q) + '" placeholder="Rechercher dans le catalogue…" aria-label="Rechercher dans le catalogue">' +
       '<div class="cat-corps" data-cat-corps>' + htmlCorpsCatalogue() + '</div>';
   }
   function majCatalogue() {
@@ -585,7 +587,7 @@
     if (d.catBas) { bouger(d.catBas, 1); return; }
     if (t.hasAttribute('data-cat-export')) { CE.csv = exportCsv(); CE.rapport = null; majCatalogue(); toast(articles().length + ' article(s) mis en CSV'); return; }
     if (t.hasAttribute('data-cat-csv-copier')) { copier(CE.csv); toast('CSV copié'); return; }
-    if (t.hasAttribute('data-cat-csv-fichier')) { toast(telecharger('catalogue-weskale.csv', CE.csv) ? 'Fichier CSV téléchargé' : 'Téléchargement impossible : copie le CSV'); return; }
+    if (t.hasAttribute('data-cat-csv-fichier')) { toast(telecharger('catalogue.csv', CE.csv) ? 'Fichier CSV téléchargé' : 'Téléchargement impossible : copie le CSV'); return; }
     if (t.hasAttribute('data-cat-csv-fermer')) { CE.csv = ''; majCatalogue(); return; }
     if (t.hasAttribute('data-cat-rapport-fermer')) { CE.rapport = null; majCatalogue(); return; }
 

@@ -106,6 +106,9 @@
     let s = String(v ?? '').trim().replace(/[\s  ']/g, '');
     if (!s) return 0;
     if (!/^\d[\d.,]*$/.test(s)) return NaN;
+    /* « 0,125 » ou « 2,500 » : une seule virgule suivie de trois chiffres est ambiguë (décimale à
+       trois chiffres ou milliers). On refuse plutôt que de multiplier le montant par mille. */
+    if (/^\d+,\d{3}$/.test(s)) return NaN;
     const i = Math.max(s.lastIndexOf(','), s.lastIndexOf('.'));
     let ent = s, dec = '';
     if (i >= 0 && s.length - i - 1 <= 2 && s.length - i - 1 > 0) { ent = s.slice(0, i); dec = s.slice(i + 1); }
@@ -790,7 +793,12 @@
       const actions = [b('data-dv-ouvrir', d.statut === 'brouillon' ? 'Ouvrir' : 'Voir'), b('data-dv-dup', 'Dupliquer')];
       if (d.statut === 'brouillon') actions.push(b('data-dv-envoye', 'Marquer envoyé'));
       if (d.type === 'facture' && (d.statut === 'brouillon' || d.statut === 'envoye')) actions.push(b('data-dv-paye', 'Marquer payé'));
-      if (d.type === 'devis' && d.statut !== 'annule') actions.push(b('data-dv-facture', '→ Facture', 'btn--lime'));
+      /* « → Facture » ne recopiait pas le devis : il ouvre la facture SUIVANTE (acompte, puis solde).
+         Le bouton le dit maintenant, pour qu'on sache ce qui va s'ouvrir avant de cliquer. */
+      if (d.type === 'devis' && d.statut !== 'annule') {
+        const part = partSuggeree(c, d);
+        actions.push(b('data-dv-facture', part === 'acompte' ? '→ Facturer l’acompte' : part === 'solde' ? '→ Facturer le solde' : '→ Facturer le total', 'btn--lime'));
+      }
       if (d.statut !== 'annule' && d.statut !== 'paye') actions.push(b('data-dv-annule', 'Annuler', 'btn--danger'));
       const tag = d.statut === 'paye' ? 'tag--lime' : d.statut === 'envoye' ? 'tag--etape' : d.statut === 'annule' ? 'dv-tag-annule' : '';
       return '<div class="ligne dv-doc" data-doc="' + esc(d.id) + '"><div class="ligne__t"><b>' + esc(nom) + '</b><small>' + esc(jour(d.date, 'fr')) + ' · ' + esc(argent(d.total, d.devise, 'fr')) +
@@ -898,7 +906,11 @@
 
   /* ---------- branchements ---------- */
   CRM.on('rendu', ({ vue, param }) => {
-    if (DV.ouvert && (vue !== 'contact' || param !== DV.contactId)) fermer(true);
+    /* Retour du navigateur ou geste retour du téléphone pendant une saisie : on demande, comme Échap.
+       Si la personne garde son devis, on revient sur sa fiche et l'éditeur reste ouvert dessus. */
+    if (DV.ouvert && (vue !== 'contact' || param !== DV.contactId)) {
+      if (!fermer()) { const id = DV.contactId; setTimeout(() => { location.hash = '#/contact/' + id; }, 0); return; }
+    }
     if (vue === 'contact') injecterFiche(param);
     else if (vue === 'reglages') injecterReglages();
   });
