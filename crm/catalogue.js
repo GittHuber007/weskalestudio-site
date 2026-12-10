@@ -14,7 +14,7 @@
   const MAX_REF = 40, MAX_NOM = 160, MAX_DESC = 400, MAX_UNITE = 24, MAX_URL = 500, MAX_NOTE = 160, MAX_MODELE = 1200;
   const MAX_CTS = 1e12;      /* 10 milliards d'unités : au-delà, la valeur est refusée */
   const MAX_TVA = 10000;     /* 100 % en centièmes, comme devis.js */
-  const COLONNES = ['ref', 'nom', 'description', 'prix', 'unite', 'tva'];
+  const COLONNES = ['ref', 'nom', 'description', 'prix', 'unite', 'tva', 'devise'];   /* devise : facultative à l'import */
   const MODELE_DEFAUT = 'Bonjour {client}, voici le lien de paiement pour régler {montant} ({numero}) :\n{lien}\nMerci et à bientôt.';
   const URL_OK = /^https:\/\/[^\s<>"'`]{4,}$/;
   const $ = (s, r = document) => r.querySelector(s);
@@ -65,10 +65,12 @@
     if (!D.reglages || typeof D.reglages !== 'object' || Array.isArray(D.reglages)) D.reglages = {};
     return D.reglages;
   }
+  /* Même règle qu'app.js : devise de l'espace, sinon l'euro s'il est proposé, sinon la première. */
   function deviseDefaut() {
     const r = D && D.reglages;
     if (r && /^[A-Z]{3}$/.test(r.devise || '')) return r.devise;
-    return (typeof DEVISES !== 'undefined' && Array.isArray(DEVISES) && DEVISES[0]) ? DEVISES[0] : 'USD';
+    const ds = (typeof DEVISES !== 'undefined' && Array.isArray(DEVISES)) ? DEVISES : [];
+    return ds.includes('EUR') ? 'EUR' : (ds[0] || 'EUR');
   }
   function normArticle(a) {
     if (!a || typeof a !== 'object' || Array.isArray(a)) return null;
@@ -169,13 +171,13 @@
     } catch (err) { return false; }
   }
 
-  /* ---------- CSV : ref;nom;description;prix;unite;tva ---------- */
+  /* ---------- CSV : ref;nom;description;prix;unite;tva;devise ---------- */
   /* Comme app.js : une cellule qui commence par = + - @ ou une tabulation est désamorcée,
      sinon Excel et LibreOffice l'exécutent à l'ouverture du fichier. */
   const champCsv = s => { let v = String(s == null ? '' : s); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[;"\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   function exportCsv() {
     const l = [COLONNES.join(';')];
-    articles().forEach(a => l.push([a.ref, a.nom, a.desc, ecrirePrix(a.prix), a.unite, ecrirePrix(a.tva)].map(champCsv).join(';')));
+    articles().forEach(a => l.push([a.ref, a.nom, a.desc, ecrirePrix(a.prix), a.unite, ecrirePrix(a.tva), a.devise].map(champCsv).join(';')));
     return l.join('\r\n');
   }
   /* Découpe « a;b;"c;d" » en champs, guillemets doublés compris. */
@@ -214,9 +216,13 @@
         tva = lirePrix(ch[5]);
         if (!Number.isFinite(tva) || tva > MAX_TVA) { refus('TVA « ' + String(ch[5]).slice(0, 24) + ' » illisible ou au-dessus de 100 %'); return; }
       }
+      /* Devise : colonne 7, facultative (anciens fichiers). Un code ISO à 3 lettres est gardé tel quel (CHF compris) ;
+         sans colonne, la devise de l'espace. Avant, un export puis un réimport changeait 12 500 MAD en 12 500 €. */
+      const dev = String(ch[6] || '').trim().toUpperCase();
+      if (dev && !/^[A-Z]{3}$/.test(dev)) { refus('devise « ' + String(ch[6]).slice(0, 24) + ' » illisible : code à 3 lettres (EUR, MAD, USD…)'); return; }
       if (place <= 0) { refus('catalogue plein (' + MAX_ART + ' articles au plus)'); return; }
       place--;
-      repris.push({ id: uid(), ref: txt(ch[0], MAX_REF), nom, desc: txt(ch[2], MAX_DESC), prix, unite: txt(ch[4], MAX_UNITE), tva, devise: deviseDefaut(), actif: true });
+      repris.push({ id: uid(), ref: txt(ch[0], MAX_REF), nom, desc: txt(ch[2], MAX_DESC), prix, unite: txt(ch[4], MAX_UNITE), tva, devise: dev || deviseDefaut(), actif: true });
     });
     return { repris, refuses, total: repris.length + refuses.length };
   }
@@ -253,9 +259,12 @@
       '</div><div class="actions cat-form__actions"><button type="button" class="btn" data-cat-annuler>Annuler</button>' +
       '<button type="button" class="btn btn--lime" data-cat-ok="' + esc(id || '') + '">Enregistrer l’article</button></div></div>';
   }
+  /* Recherche sans tenir compte des accents ni des majuscules : « seance » trouve « Séance ». */
+  const plat = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const trouve = (a, q) => plat(a.nom + ' ' + a.ref + ' ' + a.desc + ' ' + a.unite).includes(q);
   function htmlListeArticles() {
-    const arts = articles(), q = CE.q.trim().toLowerCase();
-    const vus = q ? arts.filter(a => (a.nom + ' ' + a.ref + ' ' + a.desc).toLowerCase().includes(q)) : arts;
+    const arts = articles(), q = plat(CE.q.trim());
+    const vus = q ? arts.filter(a => trouve(a, q)) : arts;
     return '<div class="liste" data-cat-liste>' + (vus.map(htmlArticle).join('') ||
       '<p class="vide">' + (arts.length ? 'Aucun article ne correspond à cette recherche.' : 'Aucun article. Ajoute-en un ou importe un CSV.') + '</p>') + '</div>';
   }
@@ -358,8 +367,8 @@
   function htmlListeSel() {
     const dv = $('.dv');
     const devise = deviseDoc();
-    const q = CE.qSel.trim().toLowerCase();
-    const liste = actifs().filter(a => !q || (a.nom + ' ' + a.ref + ' ' + a.desc).toLowerCase().includes(q));
+    const q = plat(CE.qSel.trim());
+    const liste = actifs().filter(a => !q || trouve(a, q));
     const peut = !!(dv && $('[data-dv-lignes]', dv) && $('[data-dv-ligne]', dv));
     return '<div class="liste cat-sel__liste" data-cat-sel-liste>' + (liste.map(a => {
       const alerte = a.devise !== devise ? ' · prix en ' + a.devise + ', document en ' + devise : '';
@@ -400,12 +409,39 @@
     x.dispatchEvent(new Event('input', { bubbles: true }));
     return true;
   }
-  /* Insère un article comme ligne du document ouvert, par le DOM. Renvoie l'indice de la ligne ou -1. */
+  /* Insère un article comme ligne du document ouvert, par le DOM. Renvoie l'indice de la ligne,
+     -1 si c'est impossible, -2 si la personne a renoncé (devise ou TVA différente). */
   function insererArticle(id) {
     const a = actifs().find(x => x.id === id); if (!a) return -1;
     const dv = $('.dv'); if (!dv) return -1;
     let zone = $('[data-dv-lignes]', dv); if (!zone) return -1;
     const estVide = r => r && !valLigne(r, 'libelle').trim() && !valLigne(r, 'pu').trim();
+    const prixPoses = () => $$('.dv-ligne', dv).some(r => { const v = valLigne(r, 'pu').trim(); return v && v !== '0'; });
+    /* Devise : aucun taux de change ici. Un article en MAD n'est jamais posé tel quel dans un document en EUR. */
+    const devise = deviseDoc();
+    if (a.devise !== devise) {
+      const sel = $('.dv-form [data-f="devise"]', dv);
+      if (!sel || prixPoses()) {
+        toast('« ' + a.nom + ' » est en ' + a.devise + ' et le document en ' + devise + ' : aucune conversion automatique. Utilise un article en ' + devise + ', ou change la devise du document.');
+        return -2;
+      }
+      if (!confirm('« ' + a.nom + ' » est en ' + a.devise + ' et le document en ' + devise + '. Aucune conversion n’est faite.\nPasser le document en ' + a.devise + ' ?')) return -2;
+      if (![...sel.options].some(o => o.value === a.devise)) sel.insertAdjacentHTML('beforeend', '<option value="' + esc(a.devise) + '">' + esc(a.devise) + '</option>');
+      sel.value = a.devise;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));   /* devis.js refait le formulaire */
+      zone = $('[data-dv-lignes]', dv); if (!zone) return -1;
+    }
+    /* TVA : un seul taux par document. Changer le taux d'un document qui a déjà des prix se demande. */
+    let tvaNote = '', tvaPoser = false;
+    if (CE.tva && a.tva) {
+      const champ = $('.dv-form [data-f="tva"]', dv), df = DF();
+      const actuel = champ && df ? df.lire(champ.value) : NaN;
+      if (champ && actuel !== a.tva) {
+        const avant = Number.isFinite(actuel) ? pourCent(actuel) + ' %' : String(champ.value || '?');
+        if (!prixPoses() || confirm('Le document est à TVA ' + avant + ' et « ' + a.nom + ' » à ' + pourCent(a.tva) + ' %. Un document n’a qu’un taux de TVA.\nOK : passer TOUT le document à ' + pourCent(a.tva) + ' %. Annuler : insérer la ligne sans changer la TVA.')) tvaPoser = true;
+        else tvaNote = ' · TVA du document gardée à ' + avant;
+      }
+    }
     let rows = $$('.dv-ligne', zone), row = rows[rows.length - 1];
     if (!estVide(row)) {
       const plus = $('[data-dv-ligne]', dv); if (!plus) return -1;
@@ -415,16 +451,16 @@
     }
     if (!row) return -1;
     poser(row.querySelector('[data-l="libelle"]'), a.nom);
-    poser(row.querySelector('[data-l="detail"]'), a.desc);
+    poser(row.querySelector('[data-l="detail"]'), detailLigne(a));
     poser(row.querySelector('[data-l="qte"]'), '1');
     poser(row.querySelector('[data-l="pu"]'), ecrirePrix(a.prix));
-    if (CE.tva && a.tva) poser($('.dv-form [data-f="tva"]', dv), pourCent(a.tva));
+    if (tvaPoser) poser($('.dv-form [data-f="tva"]', dv), pourCent(a.tva));
     /* devis.js recalcule après 90 ms : on contrôle ensuite que son total est bien celui attendu. */
     setTimeout(() => {
       const ctrl = controlerTotal();
       CE.dernierControle = ctrl;
       if (ctrl && !ctrl.ok) toast('Contrôle : le total affiché (' + ctrl.affiche + ') ne correspond pas au total attendu (' + ctrl.attenduTexte + ')');
-      else etatSel('Ligne insérée · total du document ' + (ctrl ? ctrl.attenduTexte : ''));
+      else etatSel('Ligne insérée · total du document ' + (ctrl ? ctrl.attenduTexte : '') + tvaNote);
     }, 200);
     return rows.length - 1;
   }
@@ -442,7 +478,13 @@
     const attenduTexte = df.argent(k.total, devise, 'fr');
     return { attendu: k.total, attenduTexte, affiche, ok: affiche === attenduTexte, devise };
   }
-  const ligneTexte = a => [a.nom, a.desc, '1', ecrirePrix(a.prix) + ' ' + a.devise].filter(Boolean).join(' · ');
+  /* L'unité de l'article (« mois », « jour »…) suit la ligne : dans le détail, puisque le document n'a pas de colonne unité. */
+  function detailLigne(a) {
+    if (!a.unite) return a.desc;
+    const en = valChamp('.dv-form [data-f="langue"]') === 'en';
+    return [a.desc, (en ? 'Price per ' : 'Prix par ') + a.unite].filter(Boolean).join(' · ');
+  }
+  const ligneTexte = a => [a.nom, a.desc, '1', ecrirePrix(a.prix) + ' ' + a.devise + (a.unite ? ' / ' + a.unite : '')].filter(Boolean).join(' · ');
 
   /* ---------- encaissement : facture et fiche contact ---------- */
   const remplirModele = (modele, v) => String(modele || MODELE_DEFAUT).replace(/\{(client|montant|numero|lien)\}/g, (m, k) => v[k] == null ? '' : String(v[k]));
@@ -613,6 +655,7 @@
     if (t.hasAttribute('data-cat-sel-fermer')) { fermerSelecteur(); return; }
     if (d.catInserer) {
       const i = insererArticle(d.catInserer);
+      if (i === -2) return;   /* devise ou TVA : la personne a renoncé, le message est déjà affiché */
       if (i < 0) toast('Insertion impossible : utilise « Copier la ligne »');
       else etatSel('Ligne ' + (i + 1) + ' insérée · contrôle du total…');
       return;

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/; connect-src 'self' https://qlwubgdhimtvtelkxgzc.supabase.co; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Administration · TopMove</title>
+<link rel="stylesheet" href="admin.css?v=3">
+</head>
+<body>
+<header class="ad-tete">
+  <div class="ad-tete__g"><img src="assets/topmove-96.png" alt="" width="28" height="28"><strong>Administration</strong><span class="ad-sourd" id="ad-qui"></span></div>
+  <div class="ad-tete__d">
+    <button class="ad-btn" id="ad-maj" type="button">Rafraîchir</button>
+    <button class="ad-btn" id="ad-csv" type="button">Exporter les comptes (CSV)</button>
+    <a class="ad-btn" href="./">Retour au CRM</a>
+  </div>
+</header>
+<main id="ad-main" class="ad-main"><p class="ad-sourd">Chargement…</p></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
+<script src="admin.js?v=3"></script>
+</body>
+</html>

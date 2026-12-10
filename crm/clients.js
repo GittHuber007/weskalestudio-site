@@ -36,6 +36,7 @@
   const EMAIL = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 
   const proprio = () => !!(window.Compte && Compte.role === 'proprietaire');
+  /* Les fonctions d'accès des clients ne sont pas encore posées en base : le bloc reste en lecture tant que compte.js ne les permet pas. */
   const enLigne = () => !!(window.Compte && typeof Compte.rpc === 'function' && typeof Compte.rpcPermis === 'function' && Compte.rpcPermis('crm_acces_lister'));
   const moiEmail = () => String((window.Compte && Compte.email) || '').trim().toLowerCase();
   const txt = (x, n) => String(x == null ? '' : x).slice(0, n);
@@ -122,7 +123,10 @@
     return `<section class="bloc cl-reg" id="acces-clients" aria-label="Accès des clients">
       <h2>Accès des clients <span class="tag cl-compte" data-cl-compte></span></h2>
       <p class="vide cl-intro">Ouvre l’accès au CRM à un nouveau client : il reçoit sa propre page de connexion et son propre espace, séparé du tien. Un <b>client</b> ne voit que ses données. Un <b>propriétaire</b> peut en plus gérer les accès. Retirer un accès ne supprime jamais les données du compte : il ne peut simplement plus entrer.</p>
-      ${dispo ? form : '<p class="cl-hors-ligne">Cette page de test n’est pas reliée à la base : les accès se gèrent uniquement depuis le CRM en ligne, avec un compte propriétaire connecté. Rien n’est appelé ici.</p>'}
+      ${dispo ? form : (window.Compte && Compte.user
+        /* Compte connecté sans la fonction : dire la vraie raison, pas « page de test ». */
+        ? '<p class="cl-hors-ligne">L’ouverture d’accès pour tes clients n’est pas encore disponible sur ton compte. Rien n’est appelé ici.</p>'
+        : '<p class="cl-hors-ligne">Cette page de test n’est pas reliée à la base : les accès se gèrent uniquement depuis le CRM en ligne, avec un compte propriétaire connecté. Rien n’est appelé ici.</p>')}
       <div class="cl-liste" data-cl-liste><p class="vide">${dispo ? 'Chargement des accès…' : 'Aucun accès à afficher hors connexion.'}</p></div>
     </section>`;
   }
@@ -190,7 +194,20 @@
   }
 
   /* ---------- 4. actions ---------- */
+  /* Un seul appel à la fois : un double clic (ou Entrée puis clic) quand la base est lente n'ouvre pas deux fois. */
+  let ouverture = false;
   async function ouvrir() {
+    if (ouverture) return;
+    ouverture = true;
+    const b = document.querySelector('[data-cl-ouvrir]'), texte = b ? b.textContent : '';
+    if (b) { b.disabled = true; b.setAttribute('aria-busy', 'true'); }
+    try { await ouvrirAcces(); }
+    finally {
+      ouverture = false;
+      if (b && document.contains(b)) { b.removeAttribute('aria-busy'); b.textContent = texte; b.disabled = enLigne() ? lignes.length >= MAX_ACCES : true; }
+    }
+  }
+  async function ouvrirAcces() {
     const e = document.querySelector('[data-cl-email]'), n = document.querySelector('[data-cl-nom]'), s = document.querySelector('[data-cl-nouveau-role]');
     if (!e || !s) return;
     const v = valider(e.value, s.value, n ? n.value : '');
@@ -198,6 +215,7 @@
     if (lignes.length >= MAX_ACCES) { toast(MESSAGES.trop_d_acces); return; }
     if (lignes.some(l => l.email === v.email)) { toast(MESSAGES.acces_deja_ouvert); return; }
     if (v.role === 'proprietaire' && !confirm('Ouvrir un accès PROPRIÉTAIRE à ' + v.email + ' ? Il pourra gérer les accès, dont le tien.')) return;
+    const bouton = document.querySelector('[data-cl-ouvrir]'); if (bouton) bouton.textContent = 'Ouverture…';
     const r = await appel('crm_acces_ouvrir', { p_email: v.email, p_role: v.role, p_nom: v.nom });
     if (r.error) { toast('Accès non ouvert : ' + lisible(r.error.message)); return; }
     e.value = ''; if (n) n.value = '';
@@ -237,6 +255,14 @@
     if (!b || b.disabled) return;
     if (b.hasAttribute('data-cl-ouvrir')) ouvrir();
     else retirer(b.dataset.clRetirer);
+  });
+  /* Entrée dans le champ e-mail (ou nom) valide le formulaire, comme le bouton « Ouvrir l’accès ». */
+  document.addEventListener('keydown', ev => {
+    if (ev.key !== 'Enter' || ev.isComposing || ev.shiftKey || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    const x = ev.target; if (!x || !x.closest || !x.closest('.cl-reg') || !x.matches('[data-cl-email], [data-cl-nom]') || x.disabled) return;
+    ev.preventDefault();
+    const b = document.querySelector('[data-cl-ouvrir]');
+    if (b && !b.disabled) ouvrir();
   });
   document.addEventListener('change', ev => {
     const s = ev.target.closest('[data-cl-role]');

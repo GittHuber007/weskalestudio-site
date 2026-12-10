@@ -14,6 +14,11 @@
 (function () {
   if (!('serviceWorker' in navigator)) return;
   var signature = null, barre = null, padBas = '';
+  /* « Plus tard » repousse le rappel, il ne l'éteint pas : avant, le bandeau ne revenait plus pour
+     cette version jusqu'au rechargement suivant (nuit v33 n°8, mineur 13). Il revient au premier
+     contrôle (retour sur l'onglet, ou toutes les 10 minutes) passé 30 minutes, ou tout de suite si
+     une version encore plus récente est publiée entre-temps. `signature` reste celle de la page chargée. */
+  var REPORT = 30 * 60000, reporteA = 0, reportee = null, vue = null;
 
   function demander() {
     navigator.serviceWorker.ready.then(function (reg) {
@@ -49,8 +54,33 @@
     document.body.style.paddingBottom = (barre.offsetHeight + bas + 24) + 'px';
   }
 
+  /* Une fenêtre ouverte (« Nouveau contact », recherche, devis, contrat, rapport…) passe avant le bandeau :
+     au téléphone, il couvrait le champ Notes de « Nouveau contact » (nuit v33 n°7, mineur 13). Il se cache
+     tant qu'une fenêtre est ouverte et revient à sa fermeture. Rien n'est perdu, rien n'est rechargé. */
+  var FENETRES = '#voile:not([hidden]),[aria-modal="true"],.dv,.ct,.ob-rap,.cat-sel,.ai-visite';
+  var obs = null, aFaire = false;
+  function fenetreOuverte() {
+    var l = document.querySelectorAll(FENETRES);
+    for (var i = 0; i < l.length; i++) {
+      if (barre && barre.contains(l[i])) continue;
+      if (l[i].classList.contains('cx')) continue;   /* écran de connexion : c'est une page, le bandeau y reste comme avant */
+      if (l[i].getClientRects().length && getComputedStyle(l[i]).visibility !== 'hidden') return true;
+    }
+    return false;
+  }
+  function ajuster() {
+    aFaire = false;
+    if (!barre) return;
+    var cache = fenetreOuverte();
+    barre.style.display = cache ? 'none' : 'flex';
+    if (!cache) placer();
+  }
+  function surveiller() { if (aFaire) return; aFaire = true; setTimeout(ajuster, 30); }
+
   function fermer() {
     if (!barre) return;
+    if (obs) { obs.disconnect(); obs = null; }
+    reporteA = Date.now(); reportee = vue;
     barre.remove(); barre = null;
     document.body.style.paddingBottom = padBas;
     removeEventListener('resize', placer);
@@ -86,13 +116,20 @@
     document.body.appendChild(barre);
     placer();
     addEventListener('resize', placer);
+    /* attributs suivis : pas « style », que placer() et ajuster() écrivent eux-mêmes */
+    if ('MutationObserver' in window) {
+      obs = new MutationObserver(surveiller);
+      obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class', 'aria-modal', 'open'] });
+    }
+    ajuster();
   }
 
   navigator.serviceWorker.addEventListener('message', function (e) {
     var d = e.data;
     if (!d || d.type !== 'wkcrm-etat' || !d.signature) return;
     if (signature === null) { signature = d.signature; return; }   /* première réponse : référence */
-    if (d.signature !== signature) { signature = d.signature; montrer(); }
+    if (d.signature === signature) return;
+    if (d.signature !== reportee || Date.now() - reporteA >= REPORT) { vue = d.signature; montrer(); }
   });
 
   demander();

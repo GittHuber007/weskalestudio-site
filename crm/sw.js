@@ -20,7 +20,7 @@
 const CACHE = 'wkcrm-app';                 // nom stable : rien à monter à la main
 const ETAT = './__sw-etat.json';           // compte rendu de la dernière mise en cache
 const SOCLE = ['./', './index.html', './manifest.json',
-  './assets/logo-w-96.png', './assets/icone-192.png', './assets/icone-512.png',
+  './assets/topmove-96.png', './assets/topmove-icone-192.png', './assets/topmove-icone-512.png',
   './assets/InterTight.woff2', './assets/JetBrainsMono.woff2'];
 const PRIVE = /donnees|corrections-liens|__sw-etat/;   // jamais en cache : données, pas du code
 const DELAI_SYNC = 60000;                  // au plus une vérification par minute

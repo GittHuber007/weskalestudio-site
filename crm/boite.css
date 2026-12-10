@@ -80,9 +80,13 @@
 .bo-reg__actions { margin-top: 14px }
 .bo-vide .actions { margin-top: 8px }
 
+/* ---------- retour à la liste : seulement quand le fil est sous la liste ---------- */
+.bo-retour { display: none }
+
 /* ---------- écrans étroits ---------- */
 @media (max-width: 1100px) {
   .bo-grille { grid-template-columns: minmax(0, 1fr) }
+  .bo-retour { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 10px }
   .bo-liste { max-height: 46vh }
   .bo-entrees { max-height: none }
 }

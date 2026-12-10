@@ -21,6 +21,10 @@
 .ai-panneau__l { margin: 0 0 14px; padding-left: 18px; }
 .ai-panneau__l li { margin: 4px 0; color: var(--sourd, #8a8a8a); font-size: 13.5px; line-height: 1.5; }
 
+/* ---------- lien vers un module éteint (aide.js, moduleEteint) ---------- */
+.ai-eteint { margin: 0; color: var(--sourd, #8a8a8a); font-size: 13px; line-height: 1.5; }
+.ai-eteint a { color: var(--lime, #c8f751); }
+
 /* ---------- page d'aide ---------- */
 .ai-chercher { margin-bottom: 10px; }
 .ai-chercher .champ { width: 100%; }

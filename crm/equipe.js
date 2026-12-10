@@ -322,7 +322,9 @@
   /* Même règle que totauxPipeline() d'app.js : affaires ouvertes, devis non expirés. */
   function totaux(cs) {
     const t = {};
-    cs.filter(c => !fermes().includes(c.etape) && c.valeur && !expire(c)).forEach(c => t[c.devise] = (t[c.devise] || 0) + Number(c.valeur));
+    const avant = (typeof AVANT !== 'undefined' && Array.isArray(AVANT)) ? AVANT : [];
+    const prosp = (() => { try { return typeof modules === 'function' ? !!modules().prospection : true; } catch (e) { return true; } })();
+    cs.filter(c => !fermes().includes(c.etape) && (!prosp || !avant.includes(c.etape)) && c.valeur && !expire(c)).forEach(c => t[c.devise] = (t[c.devise] || 0) + Number(c.valeur));
     return Object.entries(t).map(([d, v]) => fmtMontant(v, d)).join(' · ') || '0';
   }
   const mesVisibles = () => D.contacts.filter(visible);
@@ -609,7 +611,9 @@
     '[data-rdv-fait]', '[data-rdv-absent]', '[data-rdv-annule]', '[data-rdv-ok]', '[data-e-ok]', '[data-e-fichier]', '[data-e-retirer]',
     '[data-dv-creer]', '[data-dv-ouvrir]', '[data-dv-dup]', '[data-dv-envoye]', '[data-dv-paye]', '[data-dv-facture]', '[data-dv-annule]',
     '[data-eq-assigne]', '[data-eq-lot]', '[data-eq-nom]', '[data-eq-role]', '[data-eq-suppr]', '[data-eq-ajout]', '[data-eq-nouveau]',
-    '[data-eq-iemail]', '[data-eq-inom]', '[data-eq-irole]', '[data-eq-inviter]', '[data-eq-rrole]', '[data-eq-rretirer]'].join(',');
+    '[data-eq-iemail]', '[data-eq-inom]', '[data-eq-irole]', '[data-eq-inviter]', '[data-eq-rrole]', '[data-eq-rretirer]',
+    /* Contrats (contrats.js bloque aussi de son côté) et champs du rendez-vous de la fiche. */
+    '[data-ct-creer]', '[data-ct-choix]', '[data-ct-dup]', '[data-ct-envoye]', '[data-ct-refuse]', '[data-rdv]'].join(',');
   /* Toujours actifs : « Je suis », les filtres, les tris, la recherche. Un commercial n'exporte pas
      (l'export porte sur tout l'espace) ; un rôle lecture peut exporter, il voit déjà tout. */
   const GARDER = '[data-eq-moi],[data-eq-filtre],[data-chercher],[data-fc],[data-fc-cles],[data-fp],[data-fpr],[data-fj],[data-fa],[data-tri],[data-plus],[data-vue],[data-sem],[data-ag-jour],[data-journal-plus],[data-fpr-plus],[data-fpr-raz],[data-vue-raz]';
@@ -648,12 +652,18 @@
     if (v) D.reglages.equipe = v; else delete D.reglages.equipe;
     sauver(); route();
   }
+  /* Deux membres du même nom ne se distinguent plus dans « Attribué à » : refusé, casse, accents et
+     espaces ignorés (nuit v33 n°7, mineur 7). `sauf` : le membre qu'on renomme. */
+  const cleNom = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const nomPris = (nom, sauf) => membres().some(m => m.id !== sauf && cleNom(m.nom) === cleNom(nom));
+  const TXT_NOM_PRIS = nom => '« ' + nom + ' » est déjà dans l’équipe. Ajoute une initiale pour distinguer les deux (ex. « ' + nom + ' B. »)';
   function ajouterMembre() {
     const champ = $('[data-eq-nouveau]'); if (!champ) return;
     const nom = champ.value.replace(/[\u0000-\u001f]/g, '').trim().slice(0, MAX_NOM);
     if (!nom) { toast('Écris le nom de la personne'); return; }
     const ms = membres();
     if (ms.length >= MAX_MEMBRES) { toast(MAX_MEMBRES + ' membres au maximum'); return; }
+    if (nomPris(nom)) { toast(TXT_NOM_PRIS(nom)); champ.focus(); return; }
     const prises = new Set(ms.map(m => m.couleur));
     majEquipe(e => {
       const id = uid();
@@ -667,6 +677,7 @@
     const nom = String(valeur).replace(/[\u0000-\u001f]/g, '').trim().slice(0, MAX_NOM);
     if (!nom) { toast('Le nom ne peut pas être vide'); route(); return; }
     if (nom === m.nom) return;
+    if (nomPris(nom, id)) { toast(TXT_NOM_PRIS(nom)); route(); return; }
     majEquipe(e => { const x = e.membres.find(y => y.id === id); if (x) x.nom = nom; });
     toast('Membre renommé');
   }
@@ -682,7 +693,7 @@
     const m = membre(id); if (!m) return;
     if (m.role === 'patron' && membres().filter(x => x.role === 'patron').length < 2) { toast('Le dernier patron ne peut pas être supprimé'); return; }
     const n = D.contacts.filter(c => assigneDe(c) === id).length;
-    if (!confirm('Retirer ' + m.nom + ' de l’équipe ?' + (n ? '\n\n' + n + ' contact' + (n > 1 ? 's' : '') + ' redeviendra' + (n > 1 ? 'ont' : '') + ' « non attribué' + (n > 1 ? 's' : '') + " ». Aucun contact n'est supprimé." : ''))) return;
+    if (!confirm('Retirer ' + m.nom + ' de l’équipe ?' + (n ? '\n\n' + n + ' contact' + (n > 1 ? 's' : '') + (n > 1 ? ' redeviendront' : ' redeviendra') + ' « non attribué' + (n > 1 ? 's' : '') + " ». Aucun contact n'est supprimé." : ''))) return;
     D.contacts.forEach(c => { if (c.assigne === id) { delete c.assigne; c.maj = Date.now(); journal(c.id, 'equipe', 'Attribution retirée : ' + m.nom + ' a quitté l’équipe'); } });
     majEquipe(e => { e.membres = e.membres.filter(x => x.id !== id); if (e.moi === id) e.moi = (e.membres[0] || {}).id || ''; });
     toast(m.nom + ' retiré de l’équipe' + (n ? ' · ' + n + ' contact' + (n > 1 ? 's' : '') + ' libéré' + (n > 1 ? 's' : '') : ''));

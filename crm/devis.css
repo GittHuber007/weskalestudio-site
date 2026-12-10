@@ -12,6 +12,7 @@
 .dv-doc .ligne__t b{white-space:normal}
 .dv-doc__actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;flex:0 1 auto;margin-left:auto}
 .dv-tag-annule{text-decoration:line-through;opacity:.75}
+.dv-tag-refuse{color:var(--rouge);border-color:rgba(255,107,94,.4)}
 .dv-alerte{background:var(--rouge-doux);border:1px solid rgba(255,107,94,.4);color:var(--blanc);border-radius:10px;padding:10px 12px;font-size:14px;margin:0 0 12px}
 .dv-alerte a{color:var(--marque);text-decoration:underline}
 .dv-info{border:1px solid var(--trait2);border-radius:10px;padding:10px 12px;font-size:14px;color:var(--sourd)}
@@ -52,7 +53,7 @@ body.dv-ouvert{overflow:hidden}
 .dv-form .dv-duo-btn{grid-template-columns:1fr auto}
 .dv-form [aria-invalid=true]{border-color:var(--rouge)!important;box-shadow:0 0 0 1px var(--rouge)!important}
 .dv-lignes{display:flex;flex-direction:column;gap:8px}
-.dv-ligne{display:grid;grid-template-columns:76px minmax(0,1fr) minmax(0,1fr) 44px;grid-template-areas:"lib lib lib lib" "det det det det" "q pu mt x";gap:6px 8px;align-items:end;padding:10px;border:1px solid var(--trait2);border-radius:12px;background:var(--carte)}
+.dv-ligne{display:grid;grid-template-columns:76px minmax(0,1fr) minmax(0,1fr) 44px;grid-template-areas:"lib lib lib o" "det det det o" "q pu mt x";gap:6px 8px;align-items:end;padding:10px;border:1px solid var(--trait2);border-radius:12px;background:var(--carte)}
 .dv-l-lib{grid-area:lib;font-weight:600}
 .dv-l-det{grid-area:det;font-size:14px}
 .dv-l-q{grid-area:q}.dv-l-pu{grid-area:pu}
@@ -61,6 +62,10 @@ body.dv-ouvert{overflow:hidden}
 .dv-l-mt{grid-area:mt;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;padding-bottom:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dv-l-suppr{grid-area:x;justify-self:end;align-self:end;width:36px;height:40px;border:1px solid var(--trait2);border-radius:8px;background:transparent;cursor:pointer;color:var(--sourd)}
 .dv-l-suppr:hover{color:var(--rouge);border-color:var(--rouge)}
+/* Monter / descendre une ligne : à droite du libellé et du détail. */
+.dv-l-ordre{grid-area:o;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;gap:6px}
+.dv-l-ordre .mini{width:36px;height:40px;border-radius:8px;font-size:14px}
+.dv-l-ordre .mini:disabled{opacity:.3;cursor:default}
 .dv-ajouts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .dv-types{flex:1;min-width:160px}
 .dv-resume{position:sticky;bottom:0;margin:22px -20px 0;padding:12px 20px calc(12px + env(safe-area-inset-bottom));background:var(--carte2);border-top:1px solid var(--trait2);display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
@@ -113,6 +118,7 @@ body.dv-ouvert{overflow:hidden}
 .dvd-marque img{width:21mm;max-height:12mm;height:auto;object-fit:contain;object-position:left center;display:block}
 .dvd-ref{text-align:right;font-family:"JetBrains Mono",monospace;font-size:7.4pt;line-height:1.65;color:var(--blanc);flex:none}
 .dvd-ref b{color:var(--vert);font-weight:500}
+.dvd-ref b.dvd-payee{display:inline-block;margin-top:2px;padding:0 5px;border:1px solid var(--vert);border-radius:2px;letter-spacing:.06em;text-transform:uppercase}
 .dvd-tete h1{font-weight:600;font-size:43pt;line-height:.98;letter-spacing:-.035em;color:var(--blanc);overflow-wrap:anywhere}
 .dvd-tete h1.dvd-long{font-size:34pt}
 .dvd-tete h1.dvd-tres-long{font-size:25pt;line-height:1.02}

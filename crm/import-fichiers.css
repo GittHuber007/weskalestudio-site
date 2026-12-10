@@ -1,0 +1,41 @@
+/* Import par lot (import-fichiers.js) : fenêtre de choix, correspondance par groupe, récapitulatif, annulation. */
+.if{min-width:0}
+.if h2{margin-top:0}
+.if-aide{font-size:13px;color:var(--gris,inherit);opacity:.85;margin:0 0 12px;overflow-wrap:anywhere}
+.if-refus{background:rgba(255,80,80,.12);border:1px solid rgba(255,80,80,.45);border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:13px;overflow-wrap:anywhere}
+.if-zone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;min-height:120px;padding:18px;border:2px dashed var(--trait2);border-radius:14px;cursor:pointer;margin:0 0 12px}
+.if-zone small{opacity:.7}
+.if-zone:hover,.if-zone--survol{border-color:var(--marque,currentColor);background:rgba(200,247,81,.06)}
+.if-choix{flex-wrap:wrap}
+.if-choix .btn{flex:1 1 160px;justify-content:center;text-align:center}
+.if-chiffres{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 10px;font-size:13px}
+.if-chiffres b{font-size:16px}
+.if-ignores{margin:0 0 12px;font-size:13px}
+.if-ignores summary,.if-groupe summary{cursor:pointer}
+.if-ignores ul{margin:8px 0 0;padding-left:18px;max-height:160px;overflow:auto}
+.if-ignores li{overflow-wrap:anywhere;margin-bottom:4px}
+.if-groupe{border:1px solid var(--trait2);border-radius:12px;padding:10px 12px;margin:0 0 10px;min-width:0}
+.if-groupe summary b{display:inline}
+.if-groupe summary small{display:block;opacity:.7;font-size:12px;overflow-wrap:anywhere;margin-top:2px}
+.if-groupe .liste{margin-top:8px;max-height:min(46vh,420px);overflow:auto}
+.if-groupe .ligne__t b,.if-groupe .ligne__t small{overflow-wrap:anywhere}
+.if-recap{border-top:1px solid var(--trait2);margin-top:12px;padding-top:10px}
+.if-recap h3{margin:0 0 6px;font-size:14px}
+.if-recap ul{margin:0;padding-left:18px;font-size:14px}
+.if-recap li{margin-bottom:3px}
+.if-alerte{color:var(--rouge,inherit)}
+.if .actions{flex-wrap:wrap}
+.if [data-if-ok]:disabled{opacity:.5;cursor:not-allowed}
+/* Barre « Annuler cet import » : au-dessus du toast habituel pour ne pas le recouvrir. */
+.toast.if-annuler{bottom:72px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center}
+.toast.if-annuler[hidden]{display:none}
+@media (max-width:900px){
+  .toast.if-annuler{bottom:calc(132px + env(safe-area-inset-bottom))}
+}
+@media (max-width:900px) and (max-height:480px){
+  .toast.if-annuler{bottom:calc(72px + env(safe-area-inset-bottom))}
+}
+@media (max-width:700px){
+  .if-choix .btn{flex:1 1 100%}
+  .if-groupe{padding:8px}
+}

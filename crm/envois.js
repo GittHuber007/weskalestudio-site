@@ -40,7 +40,9 @@
   const INTERVALLE = 60e3;          /* un battement par minute, onglet visible seulement */
   const PAR_PASSE = 5;              /* 5 messages au plus par battement : pas de rafale */
   const RETARD_MAX = 3 * JOUR_MS;   /* un message dû depuis plus de 3 jours ne part plus tout seul */
-  const PLAFOND_DEFAUT = 200, PLAFOND_MAX = 200, PLAFOND_MIN = 1;
+  /* 100 par jour et par boîte par défaut : sous les limites des boîtes grand public (Gmail, Yahoo, OVH…),
+     pour que le CRM ne fasse jamais bloquer la boîte du client. */
+  const PLAFOND_DEFAUT = 100, PLAFOND_MAX = 200, PLAFOND_MIN = 1;
   const PLAFOND_DEST = 3;           /* 3 messages par destinataire et par 24 h */
   const MAX_REGISTRE = 1000, MAX_SIGNATURE = 400, MAX_SUJET = 200, MAX_TEXTE = 20000;
   const EMAIL_OK = /^[^@\s]{1,128}@[^@\s]{1,128}\.[A-Za-z]{2,24}$/;
@@ -49,6 +51,7 @@
   const TYPES = ['relance', 'rappel', 'avis', 'manuel'];
   const ETATS = ['en-cours', 'envoye', 'echec'];
   const NOM_TYPE = { relance: 'Relance', rappel: 'Rappel de rendez-vous', avis: 'Demande d’avis', manuel: 'Message' };
+  const FEMININ = { relance: true, avis: true };      /* accord : « Relance envoyée », « Rappel de rendez-vous envoyé » */
   const SUJET_DEFAUT = { relance: '', rappel: 'Votre rendez-vous', avis: 'Votre avis sur notre travail' };
   /* Ce que le serveur peut répondre, traduit pour l'utilisateur. */
   const RAISONS = {
@@ -72,14 +75,42 @@
     texte_vide: 'message vide',
     texte_incomplet: 'le message contient encore un passage à compléter',
     invalide: 'message mal formé',
-    reseau: 'réseau indisponible : rien n’a été envoyé'
+    reseau: 'réseau indisponible : rien n’a été envoyé',
+    /* envoi depuis la boîte du client (SMTP) */
+    boite_absente: 'aucune boîte reliée : relie ta boîte dans Réglages',
+    trop_rapproche: 'deux envois trop rapprochés : réessaie dans une minute',
+    role_lecture: 'rôle lecture seule : aucun envoi',
+    pas_son_contact: 'contact attribué à un autre membre',
+    contact_supprime: 'contact introuvable en ligne : attends l’enregistrement puis réessaie',
+    alcool: 'contact exclu (alcool)',
+    adresse_changee: 'l’adresse de la fiche a changé : réessaie',
+    auth_refusee: 'ta boîte refuse l’identification : vérifie le mot de passe d’application',
+    mdp_application_requis: 'ta boîte exige un mot de passe d’application',
+    smtp_desactive: 'l’envoi SMTP est désactivé pour cette boîte',
+    connexion_impossible: 'serveur de ta boîte injoignable',
+    tls_refuse: 'connexion sécurisée refusée par le serveur de ta boîte',
+    starttls_absent: 'le serveur de ta boîte ne propose pas STARTTLS',
+    serveur_refuse: 'le serveur de ta boîte a refusé la connexion',
+    delai_depasse: 'le serveur de ta boîte ne répond pas',
+    connexion_fermee: 'connexion coupée par le serveur de ta boîte',
+    protocole: 'réponse incompréhensible du serveur de ta boîte',
+    etat_inconnu: 'connexion coupée pendant l’envoi : vérifie dans « Envoyés » de ta boîte avant de renvoyer',
+    adresse_refusee: 'adresse refusée par le serveur',
+    refus_temporaire: 'refus temporaire du serveur : réessaie plus tard',
+    refus_serveur: 'message refusé par le serveur de ta boîte',
+    message_trop_gros: 'message trop long pour le serveur',
+    secret_illisible: 'boîte à relier de nouveau (mot de passe illisible)',
+    erreur: 'erreur du service d’envoi'
   };
   const raisonTexte = r => RAISONS[r] || String(r || 'raison inconnue');
   /* Raisons où l'on sait que RIEN n'est parti. Les autres laissent un doute : on ne renvoie pas. */
   const SANS_DOUTE = new Set(['desinscrit', 'adresse_invalide', 'expediteur_invalide', 'expediteur_refuse',
     'expediteur_non_verifie', 'plafond_atteint', 'plafond_destinataire', 'cle_absente', 'cle_refusee',
     'base_indisponible', 'non_autorise', 'hors_ligne', 'sujet_vide', 'texte_vide', 'texte_incomplet',
-    'invalide', 'reseau', 'message_refuse']);
+    'invalide', 'reseau', 'message_refuse', 'boite_absente', 'trop_rapproche', 'role_lecture', 'pas_son_contact',
+    'contact_supprime', 'alcool', 'adresse_changee', 'auth_refusee', 'mdp_application_requis', 'smtp_desactive',
+    'connexion_impossible', 'tls_refuse', 'starttls_absent', 'serveur_refuse', 'delai_depasse', 'connexion_fermee',
+    'protocole', 'adresse_refusee', 'refus_temporaire', 'refus_serveur', 'message_trop_gros', 'secret_illisible']);
 
   const enVol = new Set();          /* clés en cours dans cet onglet : deux battements ne se croisent pas */
   let enCours = false, dernierEtat = null;
@@ -113,7 +144,20 @@
     if ((g.auto.relances || g.auto.rappels || g.auto.avis) && !g.auto.depuis) g.auto.depuis = Date.now();
     return g;
   }
-  const lire = () => validerReglages(reglages().envois);
+  /* Boîte reliée (boite-mail.js) : null si le module n'est pas chargé ; sinon son état connu.
+     Les messages partent de LA boîte du compte connecté : l'expéditeur, le nom et le plafond viennent d'elle. */
+  const boite = () => { try { return window.BoiteMail && typeof BoiteMail.etat === 'function' ? BoiteMail.etat() : null; } catch (e) { return null; } };
+  function lire() {
+    const g = validerReglages(reglages().envois), b = boite();
+    if (!b) return g;
+    g.boite = true;
+    g.espacement = nb(b.espacement, 20, 3600, 60);
+    if (!b.reliee) { g.expediteur = ''; return g; }
+    g.expediteur = entete(b.adresse, 160).toLowerCase();
+    if (b.nom) g.nom = entete(b.nom, 80);
+    g.plafond = Math.min(g.plafond, nb(b.plafond, PLAFOND_MIN, PLAFOND_MAX, PLAFOND_DEFAUT));
+    return g;
+  }
   const actifs = g => g.auto.relances || g.auto.rappels || g.auto.avis;
 
   function validerRegistre(src) {
@@ -172,8 +216,20 @@
   const cleManuel = (id, sujet, corps) => 'manuel.' + entete(id, 80).replace(/[^A-Za-z0-9_.-]/g, '') + '.' + empreinte(sujet + '\n' + corps);
 
   /* ---------- 3. garde-fous destinataire ---------- */
+  /* Rôle dans l'espace : la base fait foi (Compte.monRole), sinon le rôle déclaré dans l'équipe locale.
+     Le serveur refait ce contrôle : ici, on évite seulement d'afficher un bouton qui serait refusé. */
+  function roleEnvoi() {
+    try { if (window.Compte && typeof Compte.monRole === 'function' && Compte.monRole()) return Compte.monRole(); } catch (e) {}
+    try { if (window.Equipe && typeof Equipe.role === 'function') return Equipe.role(); } catch (e) {}
+    return '';
+  }
   function refus(c, dest) {
     if (!c || typeof c !== 'object') return 'contact introuvable';
+    const role = roleEnvoi();
+    if (role === 'lecture') return 'rôle lecture seule : aucun envoi';
+    if (role === 'commercial' && window.Equipe && typeof Equipe.assigne === 'function' && typeof Equipe.monId === 'function') {
+      try { if (Equipe.assigne(c) !== Equipe.monId()) return 'contact attribué à un autre membre'; } catch (e) {}
+    }
     if (c.desinscrit === true) return 'contact désinscrit : ne plus contacter';
     if (typeof estDesinscrit === 'function') { try { if (estDesinscrit(c)) return 'contact dans la liste des désinscrits'; } catch (e) { return 'liste des désinscrits illisible : rien n’est envoyé'; } }
     if (c.alcool === true) return 'contact exclu (alcool)';
@@ -307,9 +363,11 @@
   /* ---------- 5. envoi ---------- */
   async function appeler(it, g) {
     let r;
+    /* Le serveur relit la fiche en ligne avant d'envoyer : on pousse d'abord les modifications en attente. */
+    try { if (typeof Compte.envoyerMaintenant === 'function') await Compte.envoyerMaintenant(); } catch (e) {}
     try {
       r = await Compte.envoiMail({
-        cle: it.cle, type: it.type, destinataire: it.dest, expediteur: g.expediteur, nom: g.nom,
+        cle: it.cle, type: it.type, contact: it.contact, destinataire: it.dest, expediteur: g.expediteur, nom: g.nom,
         sujet: entete(it.sujet, MAX_SUJET), texte: texte(it.texte, MAX_TEXTE).trim(),
         modele: entete(it.modele, 140), plafond: g.plafond, plafondDest: PLAFOND_DEST
       });
@@ -332,6 +390,7 @@
     const n = Date.now();
     if (compteJour(n) >= g.plafond) return { ok: false, erreur: 'plafond_atteint' };
     if (compteDest(it.dest, n) >= PLAFOND_DEST) return { ok: false, erreur: 'plafond_destinataire' };
+    if (g.boite && trop(n, g)) return { ok: false, erreur: 'trop_rapproche' };
     if (!enLigne()) return { ok: false, erreur: 'hors_ligne' };
 
     /* La clé est posée AVANT l'appel : même si la page se ferme pendant l'envoi, rien ne repartira. */
@@ -344,9 +403,11 @@
     ligne.etat = r.ok ? 'envoye' : 'echec';
     ligne.erreur = r.ok ? '' : entete(r.erreur, 80);
     const qui = nomContact ? nomContact(contact(it.contact)) : it.contact;
+    const e_ = FEMININ[it.type] ? 'e' : '';
+    /* sens : la Boîte affiche cette ligne comme un envoi (ou un échec), jamais comme un message reçu. */
     journal(it.contact, 'message', r.ok
-      ? NOM_TYPE[it.type] + ' envoyée par e-mail à ' + it.dest + (it.modele ? ' · ' + it.modele : '')
-      : NOM_TYPE[it.type] + ' NON envoyée à ' + it.dest + ' · ' + raisonTexte(r.erreur), true);
+      ? NOM_TYPE[it.type] + ' envoyé' + e_ + ' par e-mail à ' + it.dest + (it.modele ? ' · ' + it.modele : '')
+      : NOM_TYPE[it.type] + ' NON envoyé' + e_ + ' à ' + it.dest + ' · ' + raisonTexte(r.erreur), true, { sens: 'sortant' });
     if (r.ok && it.type === 'rappel' && window.RdvPlus && typeof RdvPlus.marquerEnvoye === 'function') {
       try { RdvPlus.marquerEnvoye(it.contact, it.delai); } catch (e) { console.warn('Envois · marquerEnvoye :', e); }
     }
@@ -356,6 +417,10 @@
     return r;
   }
 
+  /* Espacement entre deux envois de la même boîte (le serveur le revérifie). */
+  const dernierEnvoi = () => registre().reduce((m, x) => Math.max(m, nb(objet(x).quand, 0, Date.now() + JOUR_MS, 0)), 0);
+  const trop = (n, g) => dernierEnvoi() > n - nb(g.espacement, 20, 3600, 60) * 1e3;
+
   /* ---------- 6. battement automatique ---------- */
   async function battement(maintenant) {
     if (enCours) return 0;
@@ -364,7 +429,9 @@
     enCours = true;
     let n = 0;
     try {
-      const l = aFaire(maintenant).slice(0, PAR_PASSE);
+      /* Boîte du client : un message par battement au plus, et seulement si l'espacement est passé. */
+      const n0 = Number.isFinite(maintenant) ? maintenant : Date.now();
+      const l = g.boite ? (trop(n0, g) ? [] : aFaire(maintenant).slice(0, 1)) : aFaire(maintenant).slice(0, PAR_PASSE);
       for (const it of l) { const r = await envoyer(it); if (r.ok) n++; }
       if (l.length) {
         sauver();
@@ -484,12 +551,14 @@
       (enLigne() ? 'Chaque envoi laisse une trace et ne part qu’une fois.' : '<b>Indisponible dans cette copie : l’envoi demande un compte connecté. Les réglages s’enregistrent, rien ne partira.</b>') +
       '</p>' +
       '<div class="champs champs--2">' +
-      champ('expediteur', 'Adresse d’expéditeur (domaine vérifié chez le prestataire)', g.expediteur, 'type="email" maxlength="160" placeholder="contact@tondomaine.com"') +
+      (g.boite
+        ? '<p class="ev-champ ev-note">' + (g.expediteur ? 'Expéditeur : <b>' + esc(g.expediteur) + '</b>, ta boîte reliée ci-dessus.' : 'Aucune boîte reliée : relie ta boîte ci-dessus, sinon rien ne part.') + '</p>'
+        : champ('expediteur', 'Adresse d’expéditeur', g.expediteur, 'type="email" maxlength="160" placeholder="contact@tondomaine.com"')) +
       champ('nom', 'Nom affiché', g.nom, 'maxlength="80" placeholder="Weskale Studio"') +
       champ('sujetRelance', 'Objet des relances (vide = le nom du message type)', g.sujets.relance, 'maxlength="200"') +
       champ('sujetRappel', 'Objet des rappels de rendez-vous', g.sujets.rappel, 'maxlength="200" placeholder="' + esc(SUJET_DEFAUT.rappel) + '"') +
       champ('sujetAvis', 'Objet des demandes d’avis', g.sujets.avis, 'maxlength="200" placeholder="' + esc(SUJET_DEFAUT.avis) + '"') +
-      champ('plafond', 'Plafond d’envois par jour (1 à ' + PLAFOND_MAX + ')', g.plafond, 'type="number" min="1" max="' + PLAFOND_MAX + '" step="1"') +
+      (g.boite ? '' : champ('plafond', 'Plafond d’envois par jour (1 à ' + PLAFOND_MAX + ')', g.plafond, 'type="number" min="1" max="' + PLAFOND_MAX + '" step="1"')) +
       '</div>' +
       '<label class="ev-champ ev-champ--large"><span class="mono">Signature ajoutée à la fin de chaque message</span><textarea class="champ" rows="3" maxlength="' + MAX_SIGNATURE + '" data-ev="signature">' + esc(g.signature) + '</textarea></label>' +
       '<p class="mono ev-titre">Ce qui part tout seul</p>' +
@@ -536,27 +605,34 @@
   function enregistrerReglages() {
     const sec = $('.ev-reg'); if (!sec) return;
     const v = k => { const x = $('[data-ev="' + k + '"]', sec); return x ? x.value : ''; };
-    const exp = entete(v('expediteur'), 160).toLowerCase();
+    const avant = lire();
+    /* Avec une boîte reliée, l'expéditeur est celui de la boîte, pas un champ libre. */
+    const exp = avant.boite ? avant.expediteur : entete(v('expediteur'), 160).toLowerCase();
     if (exp && !EMAIL_OK.test(exp)) { toast('Adresse d’expéditeur invalide : il faut une adresse complète (contact@tondomaine.com)'); return; }
     const auto = {};
     $$('[data-ev-auto]', sec).forEach(x => { auto[x.dataset.evAuto] = x.checked === true; });
-    const avant = lire();
     const neuf = {
       expediteur: exp, nom: entete(v('nom'), 80), signature: texte(v('signature'), MAX_SIGNATURE).trim(),
       sujets: { relance: entete(v('sujetRelance'), MAX_SUJET), rappel: entete(v('sujetRappel'), MAX_SUJET), avis: entete(v('sujetAvis'), MAX_SUJET) },
       auto: { relances: auto.relances === true, rappels: auto.rappels === true, avis: auto.avis === true, depuis: avant.auto.depuis },
-      plafond: nb(v('plafond'), PLAFOND_MIN, PLAFOND_MAX, PLAFOND_DEFAUT)
+      plafond: avant.boite ? validerReglages(reglages().envois).plafond : nb(v('plafond'), PLAFOND_MIN, PLAFOND_MAX, PLAFOND_DEFAUT)
     };
     /* Un interrupteur qui s'allume repart de maintenant : l'arriéré ne s'envoie jamais d'un coup. */
     const allume = ['relances', 'rappels', 'avis'].some(k => neuf.auto[k] && !avant.auto[k]);
     if (allume || !neuf.auto.depuis) neuf.auto.depuis = Date.now();
     const g = validerReglages(neuf);
+    /* Ce que l'enregistrement a changé de lui-même, dit en clair. */
+    const demandes = ['relances', 'rappels', 'avis'].some(k => auto[k] === true), notes = [];
+    if (demandes && !actifs(g)) notes.push(avant.boite ? 'envoi automatique laissé éteint : relie d’abord ta boîte' : 'envoi automatique laissé éteint : il faut d’abord une adresse d’expéditeur');
+    const plafondTape = avant.boite ? NaN : Number(String(v('plafond')).trim() === '' ? NaN : v('plafond'));
+    if (Number.isFinite(plafondTape) && plafondTape > PLAFOND_MAX) notes.push('plafond ramené à ' + g.plafond + ' envois par jour (le maximum)');
+    else if (Number.isFinite(plafondTape) && plafondTape < PLAFOND_MIN) notes.push('plafond ramené à ' + g.plafond + ' envoi par jour (le minimum)');
     const d = donnees(); d.reglages = objet(d.reglages); d.reglages.envois = g;
     journal('', 'note', 'Envoi automatique par e-mail : relances ' + (g.auto.relances ? 'oui' : 'non') +
       ' · rappels ' + (g.auto.rappels ? 'oui' : 'non') + ' · avis ' + (g.auto.avis ? 'oui' : 'non') +
       ' · plafond ' + g.plafond + '/jour' + (g.expediteur ? ' · expéditeur ' + g.expediteur : ' · aucun expéditeur'), true);
     sauver();
-    toast(actifs(g) ? 'Enregistré · envoi automatique actif' + (enLigne() ? '' : ' (mais rien ne partira : pas de compte connecté)') : 'Enregistré · aucun envoi automatique');
+    toast((actifs(g) ? 'Enregistré · envoi automatique actif' + (enLigne() ? '' : ' (mais rien ne partira : pas de compte connecté)') : 'Enregistré · aucun envoi automatique') + (notes.length ? ' · ' + notes.join(' · ') : ''));
     route();
   }
 
@@ -625,7 +701,7 @@
   window.Envois = {
     reglages: lire, valider, validerReglages, registre, aFaire, envoyer, refus, pretAEnvoyer, battement,
     itemTache, itemRappel, itemAvis, itemManuel, taches, rappels, avis, enLigne, deja, ligneDe, rappelDepasse,
-    compteJour, compteDest, empreinte, raisonTexte,
+    compteJour, compteDest, empreinte, raisonTexte, roleEnvoi,
     PLAFOND_DEFAUT, PLAFOND_MAX, PLAFOND_DEST, PAR_PASSE, RETARD_MAX
   };
 })();

@@ -140,6 +140,16 @@
   const plagesTexte = l => (l || []).map(p => p[0] + '-' + p[1]).join(', ');
   const lirePlages = s => String(s || '').split(/[,;]/).map(x => x.trim()).filter(Boolean).map(x => x.split(/\s*[-–à]\s*/)).filter(p => p.length === 2).map(p => p.map(h => h.length === 4 ? '0' + h : h));
 
+  /* Équipe : seul le patron règle la réservation en ligne. Ce bloc arrive après la neutralisation d'equipe.js
+     (il attend le calcul des créneaux) : il se bloque donc lui-même. Copier un lien reste permis. */
+  const restreint = () => typeof equipeRestreint === 'function' && equipeRestreint();
+  function bloquer(zone) {
+    if (!restreint()) return;
+    zone.querySelectorAll('input,select,textarea,button').forEach(el => {
+      if (el.dataset.epCopier !== undefined) return;
+      el.disabled = true; el.setAttribute('aria-disabled', 'true'); el.classList.add('eq-ro'); if (!el.title) el.title = 'Réservé au patron';
+    });
+  }
   function rdvOccupes(duree) {
     return D.contacts.filter(c => c.rdv && c.rdv.quand).map(c => { const t = new Date(c.rdv.quand).getTime(); return { debut: t, fin: t + (Number(c.rdv.duree) || duree) * 6e4 }; }).filter(o => Number.isFinite(o.debut));
   }
@@ -174,12 +184,14 @@
       <h2 style="margin-top:18px">Liens publics</h2>
       <div data-ep-liens><p class="vide">${enLigne() ? 'Chargement…' : 'Les liens publics se créent depuis le CRM en ligne (compte connecté).'}</p></div>`;
     vue.appendChild(sec);
+    bloquer(sec);
     apercu(C);
     sec.querySelector('[data-ep-ok]').addEventListener('click', () => enregistrer(sec, C));
     if (enLigne()) afficherLiens(sec);
   }
 
   function enregistrer(sec, C) {
+    if (restreint()) { toast('Réservé au patron : les disponibilités ne changent pas'); return; }
     const v = k => sec.querySelector(`[data-ep="${k}"]`);
     const jours = {}, fautes = [];
     sec.querySelectorAll('[data-ep-jour]').forEach(el => {
@@ -231,11 +243,13 @@
       : '<p class="vide">Aucun lien actif.</p>') + (actifs.length < 5 ? '<div class="actions" style="margin-top:10px"><button class="btn btn--petit btn--lime" data-ep-creer>+ Créer un lien (réservation et formulaire)</button></div>' : '');
     zone.querySelectorAll('[data-ep-copier]').forEach(b => b.addEventListener('click', () => navigator.clipboard.writeText(b.dataset.epCopier).then(() => toast('Copié')).catch(() => toast('Copie impossible'))));
     zone.querySelectorAll('[data-ep-revoquer]').forEach(b => b.addEventListener('click', async () => {
+      if (restreint()) { toast('Réservé au patron'); return; }
       if (!confirm('Révoquer ce lien ? Les pages qui l’utilisent cesseront de fonctionner tout de suite. Les demandes déjà reçues sont gardées.')) return;
       const x = await Compte.rpc('crm_lien_revoquer', { p_slug: b.dataset.epRevoquer }); toast(x.error ? 'Révocation impossible' : 'Lien révoqué'); afficherLiens(sec);
     }));
     const cr = zone.querySelector('[data-ep-creer]');
-    if (cr) cr.addEventListener('click', async () => { const x = await Compte.rpc('crm_lien_creer', { p_reservation: true, p_formulaire: true }); toast(x.error ? 'Création impossible' : 'Lien créé'); afficherLiens(sec); });
+    bloquer(zone);
+    if (cr) cr.addEventListener('click', async () => { if (restreint()) { toast('Réservé au patron'); return; } const x = await Compte.rpc('crm_lien_creer', { p_reservation: true, p_formulaire: true }); toast(x.error ? 'Création impossible' : 'Lien créé'); afficherLiens(sec); });
   }
   function codeIframe(src) {
     return '<iframe id="weskale-crm" src="' + src + '&entete=0" title="Formulaire de contact" loading="lazy" style="width:100%;min-height:560px;border:0"></iframe>\n'

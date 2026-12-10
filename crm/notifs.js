@@ -28,8 +28,19 @@
   const SUJET_MAIL = 'Votre avis sur notre travail';
   const ICONE = '<svg class="ico" viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M10.27 21a2 2 0 0 0 3.46 0"/><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/></svg>';
 
-  /* État en mémoire seulement : jamais enregistré, remis à zéro au rechargement. */
-  const E = { nav: null, ouvert: false, minuteur: null, dejaJour: '', dejaRdv: new Set() };
+  /* État de l'écran en mémoire. Ce qui a déjà été notifié (résumé du jour, rendez-vous) est en plus gardé dans
+     ce navigateur (localStorage, propre à l'appareil, hors des données du CRM) : un rechargement ne renvoie rien. */
+  const E = { nav: null, ouvert: false, minuteur: null, dejaJour: '', dejaRdv: new Set(), memoLu: false };
+  const CLE_MEMO = 'wkcrm-notifs-envoyees';
+  const cleMemo = () => { let u = ''; try { u = (window.Compte && window.Compte.user && (window.Compte.user.id || window.Compte.user.email)) || ''; } catch (e) {} return CLE_MEMO + (u ? ':' + u : ''); };
+  function lireMemo() {
+    try { const m = JSON.parse(localStorage.getItem(cleMemo()) || 'null');
+      if (m && typeof m === 'object') {
+        if (typeof m.jour === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(m.jour) && m.jour > E.dejaJour) E.dejaJour = m.jour;
+        if (Array.isArray(m.rdv)) m.rdv.slice(-300).forEach(k => { if (typeof k === 'string' && k.length < 200) E.dejaRdv.add(k); });
+      } } catch (e) {}
+  }
+  function ecrireMemo() { try { localStorage.setItem(cleMemo(), JSON.stringify({ jour: E.dejaJour, rdv: [...E.dejaRdv].slice(-300) })); } catch (e) {} }
 
   /* ---------- lecture et validation des données (nettoyerReglages laisse passer nos clés sans les valider) ---------- */
   const bool = (v, def) => typeof v === 'boolean' ? v : def;
@@ -63,10 +74,12 @@
       declencheur: DECLENCHEURS.some(x => x[0] === r.declencheur) ? r.declencheur : 'deux'
     };
   }
-  /* Lecture pour l'usage : à défaut de lien à nous, on reprend celui d'automatisations.js (D.reglages.lienAvis). */
+  /* Lien d'avis : UNE seule clé, D.reglages.lienAvis, celle qu'app.js lit pour la variable {lien_avis} des messages types.
+     Demandes d'avis (ici), envoi d'avis (envois.js) et messages types ne peuvent plus diverger. */
+  const lienUnique = () => lienOk(reglages().lienAvis) ? String(reglages().lienAvis).trim() : '';
   function avis() {
     const a = avisBrut();
-    if (!a.lien && lienOk(reglages().lienAvis)) a.lien = String(reglages().lienAvis).trim();
+    a.lien = lienUnique();
     return a;
   }
   /* Au chargement : on remet nos clés en forme, et une donnée corrompue est jetée sans faire planter l'app. */
@@ -74,7 +87,12 @@
     try {
       const d = donnees(); if (!d.reglages || typeof d.reglages !== 'object' || Array.isArray(d.reglages)) d.reglages = {};
       d.reglages.notifs = notifs();
+      /* Ancien lien gardé seulement ici (avis.lien) : il devient le lien unique s'il n'y en a pas d'autre.
+         S'il y en a deux, celui des messages types (lienAvis) l'emporte : c'est celui que les clients ont déjà reçu. */
+      const ancien = avisBrut().lien;
+      if (ancien && !lienOk(d.reglages.lienAvis)) d.reglages.lienAvis = ancien;
       d.reglages.avis = avisBrut();
+      d.reglages.avis.lien = lienUnique();
       const max = Date.now() + 366 * JOUR_MS;
       contacts().forEach(c => {
         if (!c || typeof c !== 'object') return;
@@ -160,9 +178,19 @@
   }
   function marquerAvisFait(c) {
     if (!c) return;
+    const fait = c.avisFait, maj = c.maj;
     c.avisFait = Date.now(); c.maj = c.avisFait;
     journal(c.id, 'note', 'Avis client reçu (noté à la main)');
-    sauver(); toast('Avis noté comme reçu'); route();
+    const ev = D.evenements[D.evenements.length - 1], av = { fait, maj };
+    sauver(); route();
+    /* Clic par erreur : « Annuler » remet la fiche comme avant (date, journal). */
+    toastAction('Avis noté comme reçu', 'Annuler', () => {
+      const x = contact(c.id); if (!x) return;
+      if (av.fait === undefined) delete x.avisFait; else x.avisFait = av.fait;
+      x.maj = av.maj;
+      if (ev) D.evenements = D.evenements.filter(e => e.id !== ev.id);
+      sauver(); route(); toast('Annulé : avis de nouveau en attente');
+    });
   }
 
   /* ---------- panneau « Aujourd'hui » (dans la fenêtre de l'app, fermé par Échap ou le voile) ---------- */
@@ -248,9 +276,9 @@
       route(); rafraichirPanneau();
     }).catch(() => { toast('Permission impossible à demander'); });
   }
-  function envoyer(titre, corps) {
+  function envoyer(titre, corps, etiquette) {
     try {
-      const n = new Notification(String(titre), { body: String(corps), tag: 'weskale-crm', lang: 'fr' });
+      const n = new Notification(String(titre), { body: String(corps), tag: 'weskale-crm-' + (etiquette || 'jour'), lang: 'fr' });
       n.onclick = () => { try { window.focus(); } catch (e) {} ouvrirPanneau(); try { n.close(); } catch (e) {} };
       return true;
     } catch (e) { console.warn('Notification impossible :', e); return false; }
@@ -261,21 +289,23 @@
       if (document.visibilityState !== 'visible') return;
       const r = notifs();
       if (!r.actif || permission() !== 'granted') return;
+      if (!E.memoLu) { E.memoLu = true; lireMemo(); }
       const n = Date.now(), jour0 = debutJour(n), [h, m] = r.heure.split(':').map(Number);
       const e = elements(), cle = versIso(n);
       if (n >= jour0 + h * HEURE_MS + m * MINUTE_MS && E.dejaJour !== cle) {
-        E.dejaJour = cle;
+        E.dejaJour = cle; ecrireMemo();
         const total = compter(e);
         envoyer(total ? 'Aujourd’hui · ' + total + ' en attente' : 'Aujourd’hui · rien en attente', resume(e));
       }
       e.rdv.filter(x => x.t - n <= HEURE_MS).forEach(x => {
         const k = x.c.id + '|' + x.c.rdv.quand;
         if (E.dejaRdv.has(k)) return;
-        E.dejaRdv.add(k);
+        E.dejaRdv.add(k); ecrireMemo();
         const min = Math.max(0, Math.round((x.t - n) / MINUTE_MS));
-        envoyer('Rendez-vous dans ' + min + ' min', nomContact(x.c) + (x.c.rdv.lieu ? ' · ' + x.c.rdv.lieu : '') + (x.c.rdv.objet ? ' · ' + x.c.rdv.objet : ''));
+        /* Une étiquette par rendez-vous : deux rendez-vous dans l'heure donnent deux notifications. */
+        envoyer('Rendez-vous dans ' + min + ' min', nomContact(x.c) + (x.c.rdv.lieu ? ' · ' + x.c.rdv.lieu : '') + (x.c.rdv.objet ? ' · ' + x.c.rdv.objet : ''), 'rdv-' + k);
       });
-      if (E.dejaRdv.size > 300) E.dejaRdv.clear();
+      if (E.dejaRdv.size > 300) { E.dejaRdv = new Set([...E.dejaRdv].slice(-200)); ecrireMemo(); }
     } catch (e) { console.warn('Notifications :', e); }
   }
   function demarrer() { if (E.minuteur) return; E.minuteur = setInterval(battement, INTERVALLE); }
@@ -311,7 +341,7 @@
   /* ---------- réglages ---------- */
   function injecterReglages() {
     const vue = $('#vue'); if (!vue || $('.nf-reg', vue)) return;
-    const r = notifs(), a = avisBrut(), herite = !a.lien && lienOk(reglages().lienAvis);
+    const r = notifs(), a = avis();
     const cas = (k, lib, on) => '<label class="nf-case"><input type="checkbox" data-nf-r="' + k + '" ' + (on ? 'checked' : '') + '> ' + lib + '</label>';
     const html = '<section class="bloc nf-reg" id="notifications-avis"><h2>Notifications et avis</h2>' +
       '<p class="nf-note">Vérité à savoir : ces notifications ne s’affichent que lorsque cette application est <b>ouverte</b> dans un onglet. Fermée, elle n’envoie rien. Le panneau « Aujourd’hui » de la navigation marche toujours, lui.</p>' +
@@ -329,7 +359,7 @@
       '<p class="vide nf-reg__intro">Variables : <span class="nf-var">{{client}}</span> <span class="nf-var">{{prestataire}}</span> <span class="nf-var">{{lien}}</span>. Aucun envoi automatique : le bouton de la fiche ouvre un brouillon.</p>' +
       '<div class="nf-reg__grille nf-reg__grille--large">' +
         '<label class="nf-champ"><span class="mono">Lien de la fiche d’avis (Google, Trustpilot… https:// seulement)</span><input class="champ" data-nf-a="lien" value="' + esc(a.lien) + '" placeholder="https://…" maxlength="300"></label>' +
-        (herite ? '<p class="vide nf-reg__herite">Pour l’instant, le lien utilisé est celui des Automatisations : ' + esc(String(reglages().lienAvis).slice(0, 120)) + '</p>' : '') +
+        '<p class="vide nf-reg__herite">Le même lien sert aux messages types (variable {lien_avis}, bloc « Automatisations ») : le changer ici le change aussi là.</p>' +
         '<label class="nf-champ"><span class="mono">Qui demande</span><select class="champ" data-nf-a="declencheur">' + DECLENCHEURS.map(([k, l]) => '<option value="' + k + '" ' + (a.declencheur === k ? 'selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>' +
         '<label class="nf-champ"><span class="mono">Modèle WhatsApp</span><textarea class="champ" rows="4" maxlength="' + MAX_MODELE + '" data-nf-a="modeleWhatsapp">' + esc(a.modeleWhatsapp) + '</textarea></label>' +
         '<label class="nf-champ"><span class="mono">Modèle e-mail</span><textarea class="champ" rows="6" maxlength="' + MAX_MODELE + '" data-nf-a="modeleMail">' + esc(a.modeleMail) + '</textarea></label>' +
@@ -353,6 +383,7 @@
       else n[k] = nb(x.value, k === 'rdvAvant' ? 1 : 0, k === 'rdvAvant' ? 72 : 30, n[k]);
     });
     d.reglages.notifs = n;
+    d.reglages.lienAvis = lien;
     d.reglages.avis = {
       lien,
       modeleWhatsapp: txt(val('modeleWhatsapp'), MAX_MODELE).trim() || MODELE_WA,

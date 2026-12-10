@@ -101,9 +101,13 @@
   const quandCourt = t => t ? new Date(t).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 
   /* ---------- messages prêts à envoyer ---------- */
-  function message(c, delai, cle) {
+  /* Le modèle « jour même » (« nous vous attendons aujourd'hui ») seulement si le rendez-vous tombe le même
+     jour de calendrier que l'envoi : à 23 h 30 pour un rendez-vous à 1 h le lendemain, c'est « la veille ». */
+  const memeJour = (a, b) => { const x = new Date(a), y = new Date(b); return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate(); };
+  const modeleAuto = (delai, t, n) => (Number(delai) >= SEUIL_VEILLE || !t || !memeJour(t, Number.isFinite(n) ? n : Date.now()) ? 'veille' : 'rappel');
+  function message(c, delai, cle, maintenant) {
     const g = reg(), t = tRdv(c);
-    const k = cle && g.modeles[cle] ? cle : (Number(delai) >= SEUIL_VEILLE ? 'veille' : 'rappel');
+    const k = cle && g.modeles[cle] ? cle : modeleAuto(delai, t, maintenant);
     const v = {
       client: nomClient(c),
       date: dateLongue(t),
@@ -129,7 +133,7 @@
       const restants = atteints.filter(d => !f.includes(d));
       if (!restants.length) return;
       const delai = Math.min.apply(null, restants);
-      out.push({ id: c.id, delai, quand: t, canal: g.rappels.canal, modele: delai >= SEUIL_VEILLE ? 'veille' : 'rappel', message: message(c, delai) });
+      out.push({ id: c.id, delai, quand: t, canal: g.rappels.canal, modele: modeleAuto(delai, t, n), message: message(c, delai, null, n) });
     });
     return out.sort((a, b) => a.quand - b.quand);
   }
@@ -362,7 +366,7 @@
       '<label class="rp-champ"><span class="mono">Prestataire affiché dans les messages</span><input class="champ" data-rp-org maxlength="' + MAX_ORG + '" value="' + esc(g.organisateur) + '" placeholder="Ex. Clinique Azur"></label>' +
       Object.keys(DEFAUTS.modeles).map(k => '<label class="rp-champ rp-champ--large"><span class="mono">' + esc(NOM_MODELE[k]) + '</span>' +
         '<textarea class="champ" data-rp-modele="' + k + '" rows="3" maxlength="' + MAX_MODELE + '">' + esc(g.modeles[k]) + '</textarea></label>').join('') +
-      '</div><p class="vide rp-note">Variables : <code>{{client}}</code> <code>{{date}}</code> <code>{{heure}}</code> <code>{{lieu}}</code> <code>{{prestataire}}</code>. Un rappel de ' + SEUIL_VEILLE + ' h ou plus utilise le modèle « la veille », en dessous celui « du jour même ».</p>' +
+      '</div><p class="vide rp-note">Variables : <code>{{client}}</code> <code>{{date}}</code> <code>{{heure}}</code> <code>{{lieu}}</code> <code>{{prestataire}}</code>. Un rappel de ' + SEUIL_VEILLE + ' h ou plus utilise le modèle « la veille », en dessous celui « du jour même » (si le rendez-vous tombe un autre jour que l’envoi, c’est « la veille »).</p>' +
       '<div class="actions"><button type="button" class="btn btn--lime" data-rp-reg-ok>Enregistrer</button></div></section>';
     const g2 = $('.grille2', vue);
     if (g2) g2.insertAdjacentHTML('afterend', html); else vue.insertAdjacentHTML('beforeend', html);
@@ -408,7 +412,19 @@
       return;
     }
     if (t.dataset.rpFait) {
-      if (marquerEnvoye(t.dataset.rpFait, t.dataset.rpDelai)) { toast('Rappel marqué envoyé'); route(); }
+      const c0 = contact(t.dataset.rpFait), av = c0 && c0.rdv && typeof c0.rdv === 'object' ? { f: Array.isArray(c0.rdv.rappelsFaits) ? c0.rdv.rappelsFaits.slice() : c0.rdv.rappelsFaits, maj: c0.maj } : null;
+      if (marquerEnvoye(t.dataset.rpFait, t.dataset.rpDelai)) {
+        const ev = D.evenements[D.evenements.length - 1];
+        route();
+        /* Clic par erreur : « Annuler » remet le rappel à envoyer (rien n'est parti : c'est une simple coche). */
+        toastAction('Rappel marqué envoyé', 'Annuler', () => {
+          const c = contact(c0.id); if (!c || !c.rdv || typeof c.rdv !== 'object' || !av) return;
+          if (av.f === undefined) delete c.rdv.rappelsFaits; else c.rdv.rappelsFaits = av.f;
+          c.maj = av.maj;
+          if (ev) D.evenements = D.evenements.filter(e => e.id !== ev.id);
+          sauver(); route(); toast('Annulé : rappel de nouveau à envoyer');
+        });
+      }
       return;
     }
     if (t.dataset.rpPresence) {

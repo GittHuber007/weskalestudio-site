@@ -73,6 +73,7 @@ const deviseDefaut = () => ((D && D.reglages && D.reglages.devise) || (DEVISES.i
    atteindrait. Pour une vraie séparation, il faut un espace par personne. */
 const visibleEquipe = c => !c || !(window.Equipe && typeof Equipe.visible === 'function') || Equipe.visible(c);
 const equipeRestreint = () => !!(window.Equipe && typeof Equipe.role === 'function' && Equipe.role() !== 'patron');
+const lectureSeule = () => !!(window.Equipe && typeof Equipe.role === 'function' && Equipe.role() === 'lecture');
 /* Nom des fichiers exportés : celui du client. Jamais « weskale » dans le dossier d'un autre. */
 function prefixeFichier() {
   const r = (D && D.reglages) || {}, id = r.identite && typeof r.identite === 'object' ? r.identite : {}, em = r.emetteur && typeof r.emetteur === 'object' ? r.emetteur : {};
@@ -84,7 +85,33 @@ const modules = () => ({ prospection: true, suiviProjet: true, appels: true, ...
 function etapesDe(r, pid) {
   const e = confEtapes(r, pid) || {}, noms = e.noms || {}, cach = new Set(e.cachees || []);
   const l = ETAPES_BASE.map(([k, n]) => [k, String(noms[k] || n)]);
-  (Array.isArray(e.perso) ? e.perso : []).forEach(x => { if (!x || !/^p-[\w-]{1,40}$/.test(x.cle)) return; const i = l.findIndex(y => y[0] === x.apres); l.splice(i >= 0 ? i + 1 : l.length - 1, 0, [x.cle, String(x.nom || 'Étape')]); });
+  /* Une étape ajoutée se range après son repère (étape d'origine OU étape ajoutée), et après celles déjà rangées
+     derrière ce même repère : « Essai A » puis « Essai B » après « Devis envoyé » sortent dans cet ordre. */
+  const perso = (Array.isArray(e.perso) ? e.perso : []).filter(x => x && /^p-[\w-]{1,40}$/.test(x.cle)), cles = new Set(perso.map(x => x.cle)), parent = {};
+  const derriere = (k, a) => { let p = parent[k], n = 0; while (p && n++ < 12) { if (p === a) return true; p = parent[p]; } return false; };
+  let reste = perso, tour = 0;
+  while (reste.length && tour++ < 12) {
+    const attente = [];
+    reste.forEach(x => { const i = l.findIndex(y => y[0] === x.apres);
+      if (i < 0 && cles.has(x.apres) && x.apres !== x.cle) { attente.push(x); return; }
+      let j = i >= 0 ? i + 1 : l.length - 1; if (i >= 0) while (j < l.length && derriere(l[j][0], x.apres)) j++;
+      l.splice(j, 0, [x.cle, String(x.nom || 'Étape')]); parent[x.cle] = i >= 0 ? x.apres : ''; });
+    if (attente.length === reste.length) break;
+    reste = attente;
+  }
+  if (tour > 0) perso.filter(x => !l.some(y => y[0] === x.cle)).forEach(x => l.splice(l.length - 1, 0, [x.cle, String(x.nom || 'Étape')]));
+  /* Ordre choisi dans Réglages (flèches ↑ ↓), enregistré dans la configuration du pipeline (`ordre`).
+     Sans `ordre`, rien ne change. Une étape ne franchit jamais « signe » (le compte des signés en dépend)
+     et « perdu » reste la dernière. Une étape absente de `ordre` (ajoutée ensuite) se range derrière sa voisine. */
+  const ordre = Array.isArray(e.ordre) ? e.ordre : [];
+  if (ordre.length) {
+    const iS = l.findIndex(x => x[0] === 'signe'), zone = new Map(l.map((x, i) => [x[0], x[0] === 'perdu' ? 3 : i < iS ? 0 : i === iS ? 1 : 2]));
+    const res = [], pris = new Set();
+    ordre.forEach(k => { const x = l.find(y => y[0] === k); if (x && !pris.has(k)) { pris.add(k); res.push(x); } });
+    l.forEach((x, i) => { if (pris.has(x[0])) return; let j = -1; for (let p = i - 1; p >= 0 && j < 0; p--) j = res.findIndex(y => y[0] === l[p][0]); res.splice(j + 1, 0, x); pris.add(x[0]); });
+    const trie = res.map((x, i) => [x, i]).sort((a, b) => (zone.get(a[0][0]) - zone.get(b[0][0])) || (a[1] - b[1])).map(a => a[0]);
+    l.splice(0, l.length, ...trie);
+  }
   return { toutes: l, cach };
 }
 /* ---------- plusieurs pipelines ----------
@@ -123,14 +150,19 @@ function appliquerMarque(hex) {
 }
 const contrasteSurNoir = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return (.2126 * r + .7152 * g + .0722 * b + .05) / .05; };
 /* Rang d'une étape dans l'ordre de l'espace : une étape ajoutée se place après son étape de base. */
-let cacheRang = { cle: null, map: null };
-function rang(k) {
-  const r = (typeof D !== 'undefined' && D && D.reglages) || {}, cle = JSON.stringify([pipelineActif(), confEtapes(r) || null]);
-  if (cacheRang.cle !== cle) cacheRang = { cle, map: new Map(etapesDe(r).toutes.map((e, i) => [e[0], i])) };
-  return cacheRang.map.has(k) ? cacheRang.map.get(k) : -1;
+/* `pid` : le pipeline où lire l'ordre (celui du contact). Sans `pid`, le pipeline affiché, comme avant.
+   Une affaire posée sur une étape ajoutée dans SON pipeline garde son rang même quand un autre est affiché. */
+const cacheRang = new Map();
+function rang(k, pid) {
+  const r = (typeof D !== 'undefined' && D && D.reglages) || {}, id = pid === undefined ? pipelineActif() : (pid || ''), cle = JSON.stringify(confEtapes(r, id) || null);
+  let x = cacheRang.get(id); if (!x || x.cle !== cle) { x = { cle, map: new Map(etapesDe(r, id).toutes.map((e, i) => [e[0], i])) }; cacheRang.set(id, x); }
+  return x.map.has(k) ? x.map.get(k) : -1;
 }
-const apresSigne = c => c.etape !== 'perdu' && rang(c.etape) >= rang('signe');
-const apresLivre = c => c.etape !== 'perdu' && rang(c.etape) >= rang('livre');
+const rangC = (c, k) => rang(k, pipelineDe(c));
+const apresSigne = c => c.etape !== 'perdu' && rangC(c, c.etape) >= rangC(c, 'signe');
+const apresLivre = c => c.etape !== 'perdu' && rangC(c, c.etape) >= rangC(c, 'livre');
+/* Nom d'étape en texte brut (journal, messages, CSV) : l'échappement HTML se fait à l'affichage seulement. */
+const nomEtapeBrut = (k, pid) => { const e = etapesDe((typeof D !== 'undefined' && D && D.reglages) || {}, pid).toutes.find(x => x[0] === k); return e ? e[1] : String(k || ''); };
 /* Les étapes affichées d'un pipeline : une étape masquée reste visible si ce pipeline s'en sert encore. */
 function etapesVisibles(pid) {
   const r = (typeof D !== 'undefined' && D && D.reglages) || {}, { toutes, cach } = etapesDe(r, pid);
@@ -146,16 +178,25 @@ function appliquerReglages() {
   [['prospection', m.prospection], ['appels', m.appels]].forEach(([k, v]) => document.querySelectorAll('.nav__liens a[data-r="' + k + '"]').forEach(a => a.style.display = v ? '' : 'none'));
   appliquerMarque(r.identite && r.identite.couleur);
   const ent = r.identite && r.identite.entreprise, sp = document.querySelector('.nav__logo span');
-  if (ent) { document.title = ent + ' · CRM'; if (sp && sp.firstChild) sp.firstChild.textContent = ent; }
+  /* Nom vidé : le menu et l'onglet reprennent tout de suite le nom d'origine (relevé au premier passage). */
+  const o = appliquerReglages.origine = appliquerReglages.origine || { titre: document.title, logo: sp && sp.firstChild ? sp.firstChild.textContent : '' };
+  document.title = ent ? ent + ' · CRM' : o.titre; if (sp && sp.firstChild) sp.firstChild.textContent = ent || o.logo;
 }
 /* Les étapes d'un pipeline, validées : mêmes règles pour le pipeline d'origine et pour les autres. */
+/* Ordre des étapes choisi dans Réglages : clés connues de ce pipeline, sans doublon, sans « perdu » (toujours la dernière). */
+function ordreValide(e, cles) {
+  const pc = new Set((Array.isArray(e.perso) ? e.perso : []).filter(x => x && /^p-[\w-]{1,40}$/.test(x.cle)).map(x => x.cle));
+  const o = Array.isArray(e.ordre) ? [...new Set(e.ordre.filter(k => typeof k === 'string' && k !== 'perdu' && (cles.includes(k) || pc.has(k))))].slice(0, 40) : [];
+  return o.length ? { ordre: o } : {};
+}
 function etapesValides(e, cles, txt) {
   e = (e && typeof e === 'object' && !Array.isArray(e)) ? e : {};
   const noms = {};
   Object.entries(e.noms || {}).forEach(([k, v]) => { if (cles.includes(k) && typeof v === 'string' && v.trim()) noms[k] = txt(v.trim(), 40); });
   return { noms,
     cachees: (Array.isArray(e.cachees) ? e.cachees : []).filter(k => cles.includes(k) && k !== 'perdu'),
-    perso: (Array.isArray(e.perso) ? e.perso : []).filter(x => x && /^p-[\w-]{1,40}$/.test(x.cle)).slice(0, 10).map(x => ({ cle: x.cle, nom: txt(x.nom || 'Étape', 40), apres: cles.includes(x.apres) ? x.apres : 'rdv' })) };
+    perso: (() => { const l = (Array.isArray(e.perso) ? e.perso : []).filter(x => x && /^p-[\w-]{1,40}$/.test(x.cle)).slice(0, 10), pc = new Set(l.map(x => x.cle));
+      return l.map(x => ({ cle: x.cle, nom: txt(x.nom || 'Étape', 40), apres: cles.includes(x.apres) || (pc.has(x.apres) && x.apres !== x.cle) ? x.apres : 'rdv' })); })(), ...ordreValide(e, cles) };
 }
 function nettoyerReglages(r) {
   if (!r || typeof r !== 'object' || Array.isArray(r)) return undefined;
@@ -192,7 +233,9 @@ function appliquerModeleMetier(cle) {
   r.modele = cle;
   const ce = confEtapesEcrire(r); ce.noms = { ...m.noms }; ce.cachees = [...m.cachees]; ce.perso = ce.perso || [];
   if (m.sources) r.sources = [...m.sources]; else delete r.sources;
-  if (m.champs) r.champs = m.champs.map(x => ({ ...x, ...(x.options ? { options: [...x.options] } : {}) })); else delete r.champs;
+  /* Les champs du modèle s'AJOUTENT à ceux que le client a déjà créés (rien n'est retiré ni caché). */
+  if (m.champs) { const ex = Array.isArray(r.champs) ? r.champs : [], noms = new Set(ex.map(f => sansAccents(f.nom))), cles = new Set(ex.map(f => f.cle));
+    r.champs = [...ex, ...m.champs.filter(x => !noms.has(sansAccents(x.nom)) && !cles.has(x.cle)).map(x => ({ ...x, ...(x.options ? { options: [...x.options] } : {}) }))].slice(0, MAX_CHAMPS); }
   r.modules = { ...m.modules };
   if (m.acompte != null) r.acompte = m.acompte;
 }
@@ -228,7 +271,10 @@ function idbEcrire(j) {
   }));
 }
 /* La dernière frappe ne doit pas rester en l'air si l'onglet se ferme. */
-addEventListener('pagehide', () => { if (GROS && derniereSauve) { clearTimeout(minuteurIdb); idbEcrire(derniereSauve).catch(() => {}); } });
+/* Onglet caché (changement d'onglet, téléphone verrouillé, fermeture) : on écrit tout de suite, sans attendre les 300 ms. */
+const ecrireTout = () => { if (GROS && derniereSauve && sauver.enAttente) { clearTimeout(minuteurIdb); sauver.enAttente = false; idbEcrire(derniereSauve).catch(() => {}); } };
+addEventListener('pagehide', ecrireTout);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') ecrireTout(); });
 const JOUR = 864e5;
 
 /* ---------- outils ---------- */
@@ -300,7 +346,7 @@ async function charger() {
   if (window.Compte) {
     /* Version en ligne : un compte autorisé, un espace par compte, lecture obligatoire avant toute écriture. */
     await Compte.exigerConnexion();
-    Compte.surFusion = donnees => { D = nettoyer(donnees); route(); toast('Modifications d’un autre appareil fusionnées'); };
+    Compte.surFusion = donnees => { D = nettoyer(donnees); route.garderSaisie = true; route(); toast('Modifications d’un autre appareil fusionnées'); };
     D = nettoyer((await Compte.preparer()) || vide());
   } else {
     let local = null, brut = null;
@@ -331,9 +377,11 @@ function sauver() {
       majPastille(); return;
     } catch (e) { GROS = true; }   /* stockage simple plein : on passe à IndexedDB sans rien perdre */
   }
-  derniereSauve = j;
+  derniereSauve = j; sauver.enAttente = true;
+  /* Le marqueur est posé dès la bascule : au rechargement, la base est lue (la copie simple reste le repli). */
+  try { localStorage.setItem(CLE_IDB, '1'); } catch (e) {}
   clearTimeout(minuteurIdb);
-  minuteurIdb = setTimeout(() => idbEcrire(derniereSauve).then(() => {
+  minuteurIdb = setTimeout(() => (sauver.enAttente = false, idbEcrire(derniereSauve)).then(() => {
     try { localStorage.setItem(CLE_IDB, '1'); localStorage.removeItem(CLE); } catch (e) {}   /* copie confirmée ailleurs : la place est rendue */
     if (!sauver.gros) { sauver.gros = true; toast('Données trop volumineuses pour le stockage simple (' + enMo(derniereSauve.length) + ') : elles sont maintenant gardées dans la base du navigateur.'); }
   }).catch(() => { if (!sauver.rate) { sauver.rate = true; toastAction('Sauvegarde impossible : télécharge une sauvegarde tout de suite.', 'Réglages', () => location.hash = '#/reglages'); } }), 300);
@@ -393,7 +441,7 @@ function changerEtape(c, etape, silencieux, sansSauver, enLot) {
   const avant = c.etape, majAvant = c.maj, signeAvant = c.signeLe;
   const projetAvant = c.projet ? JSON.parse(JSON.stringify(c.projet)) : undefined;
   const tachesAvant = new Set(D.taches.map(t => t.id)), evtsAvant = D.evenements.length;
-  journal(c.id, 'etape', 'Étape : ' + nomEtape(c.etape) + ' → ' + nomEtape(etape), false, { de: c.etape, vers: etape, pipeline: c.pipeline || '' });
+  journal(c.id, 'etape', 'Étape : ' + nomEtapeBrut(c.etape, pipelineDe(c)) + ' → ' + nomEtapeBrut(etape, pipelineDe(c)), false, { de: c.etape, vers: etape, pipeline: c.pipeline || '' });
   c.etape = etape; c.maj = Date.now();
   if (etape === 'signe' && !c.signeLe) c.signeLe = Date.now();
   if (etape === 'signe') { const p = projetDe(c); if (!p.signe) p.signe = versIso(Date.now()); }
@@ -402,7 +450,7 @@ function changerEtape(c, etape, silencieux, sansSauver, enLot) {
   /* Étapes client : le suivi s'ouvre et les tâches automatiques se créent, quel que soit le chemin (glisser, fiche, lot, appel). */
   if (ETAPES_CLIENT.includes(etape)) automatismes(c);
   const rdvAvant = c.rdv, fermees = [];
-  { const o = k => rang(k), oe = o(etape);
+  { const o = k => rangC(c, k), oe = o(etape);
     D.taches.filter(t => t.contact === c.id && !t.fait && t.auto && ((familleAuto(t.auto) === 'devis' && (oe >= o('signe') || oe < o('devis')) && etape !== 'perdu') || (familleAuto(t.auto) === 'expire' && oe !== o('devis')) || (familleAuto(t.auto) === 'acompte' && oe < o('signe'))))
       .forEach(t => { t.fait = true; fermees.push(t.id); }); }
   if (etape === 'perdu') {
@@ -422,7 +470,7 @@ function changerEtape(c, etape, silencieux, sansSauver, enLot) {
     if (rdvAvant) c.rdv = rdvAvant;
     D.evenements = D.evenements.filter(e => !evtsCrees.has(e.id));
   };
-  if (!silencieux) toastAction((c.entreprise || c.nom || 'Contact') + ' → ' + nomEtape(etape), 'Annuler', () => { annuler(); sauver(); route(); toast('Annulé : retour à ' + nomEtape(avant)); });
+  if (!silencieux) toastAction((c.entreprise || c.nom || 'Contact') + ' → ' + nomEtapeBrut(etape, pipelineDe(c)), 'Annuler', () => { annuler(); sauver(); route(); toast('Annulé : retour à ' + nomEtapeBrut(avant, pipelineDe(c))); });
   return annuler;
 }
 function toastAction(m, label, fn) {
@@ -436,6 +484,13 @@ function majPastille() {
   const n = tachesOuvertes().filter(t => t.echeance < fin).length;
   $('#nbTaches').textContent = n || '';
 }
+/* Page laissée ouverte à minuit : « Aujourd'hui », « En retard » et la pastille passent au nouveau jour d'eux-mêmes.
+   Une saisie en cours ou une fenêtre ouverte n'est pas redessinée : on réessaie à la minute suivante. */
+let jourAffiche = debutJour(Date.now());
+setInterval(() => { if (typeof D === 'undefined' || !D) return; const j = debutJour(Date.now()); if (j === jourAffiche) return;
+  const a = document.activeElement; if ((a && a.closest && a.closest('#vue') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || !$('#voile').hidden) return;
+  jourAffiche = j; majPastille(); const r = (location.hash.replace(/^#\/?/, '') || 'tableau').split('/')[0];
+  if (['tableau', 'taches', 'suivi', 'agenda', 'appels', 'devis', 'pipeline'].includes(r)) route(); }, 30000);
 
 /* ---------- suivi client : devis, paiements, projet, après-vente ---------- */
 const ELEMENTS = [['photos', 'Photos des pièces'], ['textes', 'Textes et informations'], ['inventaire', 'Liste des pièces (inventaire)'], ['domaine', 'Accès au nom de domaine'], ['logo', 'Logo et charte']];
@@ -482,7 +537,7 @@ function automatismes(c) {
   const p = projetDe(c);
   tacheExpiration(c);
   D.taches.filter(t => t.contact === c.id && !t.fait && familleAuto(t.auto) === (devisExpire(c) ? 'devis' : 'expire')).forEach(t => t.fait = true);
-  const ord = k => rang(k);
+  const ord = k => rangC(c, k);
   if (p.devisEnvoi && !estSigne(c) && !devisExpire(c) && !p.acomptePaye && c.etape !== 'perdu' && ord(c.etape) >= ord('devis')) {
     const fin = finDevis(p), rel = Math.max(enMs(p.devisEnvoi) + 3 * JOUR, fin - 7 * JOUR);
     if (tacheAuto(c, 'devis', 'Relancer le devis' + (p.devisNum ? ' n° ' + p.devisNum : '') + ' (expire le ' + fmtDate(fin) + ')', rel, refDevis(p))) journal(c.id, 'tache', 'Relance du devis planifiée avant son échéance', true);
@@ -495,7 +550,7 @@ function automatismes(c) {
 }
 /* Ce que le client doit maintenant : la même règle pour le Tableau et la page Devis. */
 /* Le devis en cours est-il signé ? Repli pour les anciens contacts : étape « signé » ou au-delà, sans devis archivé. */
-function estSigne(c) { const p = c.projet || {}; if (p.signe) return true; const o = k => rang(k); return o(c.etape) >= o('signe') && c.etape !== 'perdu' && !(c.projetsPasses || []).length; }
+function estSigne(c) { const p = c.projet || {}; if (p.signe) return true; const o = k => rangC(c, k); return o(c.etape) >= o('signe') && c.etape !== 'perdu' && !(c.projetsPasses || []).length; }
 function duClient(c) {
   const p = c.projet; if (!p || c.etape === 'perdu') return [];
   const out = [];
@@ -588,7 +643,7 @@ function brancherSuivi(c) {
     if (el.checked && k === 'hebergementTraite') { journal(c.id, 'note', 'Suite de l’hébergement réglée'); D.taches.filter(t => t.contact === c.id && !t.fait && familleAuto(t.auto) === 'hebergement').forEach(t => t.fait = true); }
     else if (el.checked) journal(c.id, 'note', k === 'signe' ? 'Devis ' + (p.devisNum || '') + ' signé' : (k === 'acomptePaye' ? 'Acompte' : 'Solde') + ' reçu : ' + fmtMontant(k === 'acomptePaye' ? p.acompte : p.solde, c.devise));
     if (k === 'signe' && !el.checked) { D.taches.filter(t => t.contact === c.id && !t.fait && familleAuto(t.auto) === 'acompte').forEach(t => t.fait = true); journal(c.id, 'note', 'Devis ' + (p.devisNum || '') + ' : signature retirée'); }
-    if (k === 'signe') { if (el.checked) { const o = x => rang(x); if (o(c.etape) < o('signe')) changerEtape(c, 'signe', true, true); D.taches.filter(t => t.contact === c.id && !t.fait && familleAuto(t.auto) === 'devis').forEach(t => t.fait = true); } automatismes(c); }
+    if (k === 'signe') { if (el.checked) { const o = x => rangC(c, x); if (o(c.etape) < o('signe')) changerEtape(c, 'signe', true, true); D.taches.filter(t => t.contact === c.id && !t.fait && familleAuto(t.auto) === 'devis').forEach(t => t.fait = true); } automatismes(c); }
     if (el.checked && k === 'acomptePaye' && c.etape === 'signe') changerEtape(c, 'production');
     D.taches.filter(t => t.contact === c.id && !t.fait && k === 'acomptePaye' && ['acompte', 'devis'].includes(familleAuto(t.auto))).forEach(t => t.fait = true);
     c.maj = Date.now(); sauver(); route();
@@ -599,6 +654,7 @@ function brancherSuivi(c) {
 }
 
 /* ---------- routeur ---------- */
+const BROUILLONS = ['[data-note]', '[data-t-titre]', '[data-nt="titre"]'];
 const VUES = { agenda: vAgenda, tableau: vTableau, pipeline: vPipeline, prospection: vProspection, devis: vDevis, contacts: vContacts, contact: vFiche, taches: vTaches, appels: vAppels, suivi: vSuivi, analytics: vAnalytics, reglages: vReglages };
 function route() {
   /* Compte indisponible (bibliothèque de connexion absente) : charger() n'a pas rendu la main,
@@ -613,12 +669,21 @@ function route() {
   const f = (r === 'prospection' && !modules().prospection) || (r === 'appels' && !modules().appels) ? vTableau : (VUES[r] || vTableau);
   document.querySelectorAll('.nav__liens a').forEach(a => { const on = a.dataset.r === (r === 'contact' ? 'contacts' : r); a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   const meme = route.derniere === location.hash, y = window.scrollY;
+  /* Brouillons (note, tâche) : un nouveau rendu de la même page (étape changée, tâche cochée, fusion venue
+     d'un autre appareil) ne les efface plus. Ceux qu'on enregistre sont vidés avant le rendu.
+     Fusion pendant la frappe : le champ en cours garde aussi son texte et son curseur. */
+  const brouillons = meme ? BROUILLONS.map(s => [s, (document.querySelector('#vue ' + s) || {}).value]).filter(([, v]) => v) : [];
+  const enCours = meme && route.garderSaisie && route.focus ? (() => { const a = document.activeElement; let d = null, f = null; try { d = a.selectionStart; f = a.selectionEnd; } catch (e) {}
+    return a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && !/^(checkbox|radio|file|color)$/.test(a.type) ? { v: a.value, d, f } : null; })() : null;
+  route.garderSaisie = false;
   route.pos = route.pos || {}; if (route.derniere) route.pos[route.derniere] = y;
   const retour = !meme && route.retourNav && route.pos[location.hash]; route.retourNav = false;
   route.derniere = location.hash;
   $('#vue').innerHTML = f(p) || '';
   if (f.apres) f.apres(p);
   CRM.emit('rendu', { vue: r, param: p });
+  brouillons.forEach(([s, v]) => { const n = document.querySelector('#vue ' + s); if (n && !n.value) n.value = v; });
+  if (enCours) { const n = document.querySelector(route.focus); if (n && n.value !== enCours.v) { n.value = enCours.v; try { if (enCours.d != null) n.setSelectionRange(enCours.d, enCours.f); } catch (e) {} } }
   document.querySelectorAll('#vue [data-ouvrir]:not(a):not(button)').forEach(el => { el.tabIndex = 0; el.setAttribute('role', 'link'); });
   document.querySelectorAll('#vue th[data-tri]').forEach(el => { el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-sort', FC.tri === el.dataset.tri ? (FC.sens > 0 ? 'ascending' : 'descending') : 'none'); });
   if (meme && route.focus) { const n = document.querySelector(route.focus); if (n) n.focus({ preventScroll: true }); }
@@ -628,20 +693,30 @@ function route() {
 /* Déplacer un contact d'un pipeline à l'autre. Si son étape n'existe pas dans le pipeline d'arrivée
    (une étape ajoutée ne vit que dans le sien), il repart de « Nouveau message » et le journal le dit. */
 function changerPipeline(c, pid) {
-  const r = D.reglages || {}, avant = pipelineDe(c);
-  if (avant === (pid || '')) return;
+  const r = D.reglages || {}, avant = pipelineDe(c), etapeAvant = c.etape, majAvant = c.maj, champAvant = c.pipeline;
+  if (avant === (pid || '')) return null;
   if (pid) c.pipeline = pid; else delete c.pipeline;
-  const cles = etapesDe(r, pid || '').toutes.map(e => e[0]);
-  if (!cles.includes(c.etape)) c.etape = 'nouveau';
+  const cles = etapesDe(r, pid || '').toutes.map(e => e[0]), repart = !cles.includes(c.etape);
+  if (repart) c.etape = 'nouveau';
   c.maj = Date.now();
-  journal(c.id, 'etape', 'Pipeline : ' + nomPipeline(avant) + ' → ' + nomPipeline(pid || ''));
+  const n0 = D.evenements.length;
+  journal(c.id, 'etape', 'Pipeline : ' + nomPipeline(avant) + ' → ' + nomPipeline(pid || '') + (repart ? ' · l’étape « ' + nomEtapeBrut(etapeAvant, avant) + ' » n’existe pas ici : retour à « ' + nomEtapeBrut('nouveau', pid || '') + ' »' : ''), false, repart ? { de: etapeAvant, vers: 'nouveau', pipeline: pid || '' } : undefined);
+  const crees = new Set(D.evenements.slice(n0).map(e => e.id));
+  /* Annuler (changement en lot) : pipeline, étape et ligne d'historique reviennent comme avant. */
+  return () => { if (champAvant) c.pipeline = champAvant; else delete c.pipeline; c.etape = etapeAvant; c.maj = majAvant; D.evenements = D.evenements.filter(e => !crees.has(e.id)); };
 }
 
 /* ---------- tableau de bord ---------- */
 const devisExpire = c => c.etape === 'devis' && c.projet && c.projet.devisEnvoi && !estSigne(c) && finDevis(c.projet) < debutJour(Date.now());
+/* Total d'une colonne : la somme de ses cartes, sans autre règle. Le « Pipeline ouvert » du tableau garde la sienne. */
+function sommeMontants(filtre) { const t = {}; D.contacts.filter(c => c.valeur && filtre(c)).forEach(c => t[c.devise] = (t[c.devise] || 0) + Number(c.valeur)); return Object.entries(t).map(([d, v]) => fmtMontant(v, d)).join(' · ') || '0'; }
+/* Sources réglées + sources réellement portées par les contacts (un modèle changé ne fait disparaître personne). */
+const sourcesUtilisees = () => [...new Set([...SOURCES, ...D.contacts.map(c => c.source).filter(Boolean)])];
 function totauxPipeline(filtre = () => true) {
   const t = {};
-  D.contacts.filter(c => !FERMES.includes(c.etape) && c.valeur && !devisExpire(c) && filtre(c))
+  /* Les prospects jamais contactés (« À contacter », « Contacté ») ne sont pas des affaires : la page Pipeline ne
+     les montre pas, ils ne comptent donc pas non plus (sauf module Prospection coupé : leurs colonnes y sont). */
+  D.contacts.filter(c => !FERMES.includes(c.etape) && (!modules().prospection || !AVANT.includes(c.etape)) && c.valeur && !devisExpire(c) && filtre(c))
     .forEach(c => t[c.devise] = (t[c.devise] || 0) + Number(c.valeur));
   return Object.entries(t).map(([d, v]) => fmtMontant(v, d)).join(' · ') || '0';
 }
@@ -664,10 +739,10 @@ function vTableau() {
   ${window.Compte && Compte.role !== 'proprietaire' && !(D.reglages && D.reglages.modele) ? `<section class="bloc" style="margin-bottom:16px"><h2>Bienvenue : adapte ton CRM à ton métier</h2><p class="vide" style="padding:0 0 10px">Les étapes, les sources et les modules s'ajustent. Tu pourras tout changer ensuite dans Réglages.</p><div class="actions">${Object.entries(MODELES_METIER).filter(([k]) => k !== 'autre').map(([k, m]) => `<button class="btn" data-modele-metier="${k}">${esc(m.nom)}</button>`).join('')}<button class="btn" data-modele-metier="autre">Autre activité</button></div></section>` : ''}
   ${(() => { const js = joursDepuisSauvegarde(); return !window.Compte && (js === null || js > 7) ? `<div class="bandeau">Dernière sauvegarde : ${js === null ? 'jamais' : 'il y a ' + js + ' jours'}. Tes données ne sont que dans ce navigateur. <button class="btn btn--petit btn--lime" data-sauvegarde>Sauvegarder maintenant</button></div>` : ''; })()}
   <div class="kpis">
-    <div class="kpi kpi--lime"><span class="mono">Pipeline ouvert</span><b>${totauxPipeline()}</b><small>hors affaires terminées et perdues</small></div>
+    <div class="kpi kpi--lime"><span class="mono">Pipeline ouvert</span><b>${totauxPipeline()}</b><small>${modules().prospection ? 'hors prospects pas encore engagés, affaires terminées et perdues' : 'hors affaires terminées et perdues'}</small></div>
     <div class="kpi"><span class="mono">À faire aujourd'hui</span><b>${aujourdhui.length}</b><small>tâches et relances</small></div>
-    <div class="kpi"><span class="mono">Rendez-vous</span><b>${rdv}</b><small>contacts à l'étape rendez-vous</small></div>
-    ${modules().prospection ? `<div class="kpi"><span class="mono">Prospection</span><b>${D.contacts.filter(c => c.etape === 'a-contacter').length}</b><small>à contacter · ${D.contacts.filter(c => c.etape === 'contacte').length} sans réponse</small></div>` : `<div class="kpi"><span class="mono">Nouveaux</span><b>${nouveaux}</b><small>contacts sur 7 jours</small></div>`}
+    <div class="kpi"><span class="mono">Rendez-vous</span><b>${rdv}</b><small>contact${rdv > 1 ? 's' : ''} à l'étape rendez-vous</small></div>
+    ${modules().prospection ? `<div class="kpi"><span class="mono">Prospection</span><b>${D.contacts.filter(c => c.etape === 'a-contacter' && !estExclu(c)).length}</b><small>à contacter · ${D.contacts.filter(c => c.etape === 'contacte' && !estExclu(c)).length} sans réponse</small></div>` : `<div class="kpi"><span class="mono">Nouveaux</span><b>${nouveaux}</b><small>contacts sur 7 jours</small></div>`}
   </div>
   <div class="grille2">
     <section class="bloc"><h2>Aujourd'hui <a class="btn btn--petit" href="#/taches">Toutes les tâches</a></h2>
@@ -689,31 +764,55 @@ function vTableau() {
     return `<div class="ligne"><div class="ligne__t"><b>${esc(nm)}</b><small>${dans.length} contact${dans.length > 1 ? 's' : ''} · ${ouv} en cours</small></div><small class="mono">${totauxPipeline(c => pipelineDe(c) === i)}</small></div>`; }).join('')}</div></section>` : ''}
   <section class="bloc" style="margin-top:16px"><h2>Pipeline par étape${plusieursPipelines() ? ' · ' + esc(nomPipeline(pipelineActif())) : ''}</h2><div class="liste">${ETAPES.map(([k, l]) => {
     const dansP = c => c.etape === k && pipelineDe(c) === pipelineActif();
-    const n2 = D.contacts.filter(dansP).length; return n2 ? `<div class="ligne"><div class="ligne__t"><b>${l}</b></div><span class="tag">${n2}</span><small class="mono">${totauxPipeline(dansP) === '0' ? '' : totauxPipeline(dansP)}</small></div>` : ''; }).join('') || '<p class="vide">Aucun contact pour l’instant. Ajoute ton premier contact avec « + Contact » ou importe un fichier CSV depuis la page Contacts.</p>'}</div></section>`;
+    const n2 = D.contacts.filter(dansP).length; return n2 ? `<div class="ligne"><div class="ligne__t"><b>${l}</b></div><span class="tag">${n2}</span><small class="mono">${sommeMontants(dansP) === '0' ? '' : sommeMontants(dansP)}</small></div>` : ''; }).join('') || '<p class="vide">Aucun contact pour l’instant. Ajoute ton premier contact avec « + Contact » ou importe un fichier CSV depuis la page Contacts.</p>'}</div></section>`;
 }
 
 /* ---------- pipeline ---------- */
 const FP = { source: '', pays: '' };
+/* Cartes affichées par colonne (« Voir plus »), journal des appels, tâches terminées : combien on en montre. */
+const FPC = {}, FAP = { limite: 60 }, FTF = { n: 10 };
+/* Filtres du pipeline et de « À contacter » : gardés au rechargement, dans ce navigateur. */
+const CLE_FILTRES = 'wkcrm-filtres';
+function restaurerFiltres(cible, cle, champs) { try { const f = (JSON.parse(localStorage.getItem(CLE_FILTRES) || '{}') || {})[cle]; if (f && typeof f === 'object') champs.forEach(k => { if (typeof f[k] === 'string') cible[k] = f[k].slice(0, 200); }); } catch (e) {} }
+function garderFiltres() { try { const j = JSON.stringify({ pipeline: { source: FP.source, pays: FP.pays }, prospection: { q: FPR.q, pays: FPR.pays, ville: FPR.ville, metier: FPR.metier, source: FPR.source, etape: FPR.etape } }); if (j !== garderFiltres.j) { garderFiltres.j = j; localStorage.setItem(CLE_FILTRES, j); } } catch (e) {} }
+restaurerFiltres(FP, 'pipeline', ['source', 'pays']);
+CRM.on('rendu', ({ vue }) => { if (vue === 'pipeline' || vue === 'prospection') garderFiltres(); if (vue !== 'appels') FAP.limite = 60; if (vue !== 'taches') FTF.n = 10; });
+/* Affaire passée en « Perdu » depuis le pipeline (glisser, doigt, menu sous la carte) : le motif est demandé tout de suite. */
+function demanderMotifPerte(c, avant) {
+  if (!c || c.etape !== 'perdu' || avant === 'perdu' || lectureSeule()) return;
+  $('#modale').innerHTML = `<h2>Affaire perdue · ${esc(nomContact(c))}</h2><div class="champs"><label><span class="mono">Motif de perte</span><select class="champ" data-motif-perte><option value="">Choisir un motif</option>${MOTIFS_PERTE.map(m => `<option ${c.motifPerte === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label></div>
+    <div class="actions"><button class="btn" data-fermer>Plus tard</button><button class="btn btn--lime" data-motif-ok>Enregistrer le motif</button></div>`;
+  $('#voile').hidden = false; const s = $('[data-motif-perte]'); s.focus();
+  $('[data-motif-ok]').addEventListener('click', () => { if (!s.value) { toast('Choisis un motif, ou « Plus tard »'); return; }
+    c.motifPerte = s.value; c.maj = Date.now(); journal(c.id, 'note', 'Motif de perte : ' + s.value); sauver(); $('#voile').hidden = true; route(); toast('Motif noté : ' + s.value); });
+}
 function vPipeline() {
   const pays = [...new Set(D.contacts.map(c => c.pays).filter(Boolean))].sort();
+  /* Filtre gardé d'une visite précédente qui ne correspond plus à personne : il ne cache plus le pipeline. */
+  if (FP.pays && !pays.includes(FP.pays)) FP.pays = ''; if (FP.source && !sourcesUtilisees().includes(FP.source)) FP.source = '';
   const pa = pipelineActif(), multi = plusieursPipelines();
   const ok = c => pipelineDe(c) === pa && (!FP.source || c.source === FP.source) && (!FP.pays || c.pays === FP.pays);
+  /* Prospection coupée : « À contacter » et « Contacté » n'ont plus de page à eux ; s'ils contiennent des
+     contacts (import, ancien modèle), leurs colonnes restent dans le pipeline au lieu de les cacher. */
+  const avantVisibles = modules().prospection ? [] : AVANT.filter(k => D.contacts.some(c => c.etape === k && pipelineDe(c) === pa));
   return `<div class="tete"><div><h1>${multi ? esc(nomPipeline(pa)) : 'Pipeline'}</h1><p>Glisse une carte, ou choisis l'étape sous la carte.</p></div><div class="actions"><button class="btn btn--lime" data-nouveau>+ Contact</button></div></div>
-  <div class="filtres">${multi ? `<select class="champ" data-pl-actif aria-label="Choisir le pipeline">${listePipelines(D.reglages || {}).map(([i, n]) => `<option value="${esc(i)}" ${pa === i ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}<select class="champ" data-fp="source"><option value="">Toutes les sources</option>${SOURCES.map(s => `<option ${FP.source === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+  <div class="filtres">${multi ? `<select class="champ" data-pl-actif aria-label="Choisir le pipeline">${listePipelines(D.reglages || {}).map(([i, n]) => `<option value="${esc(i)}" ${pa === i ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}<select class="champ" data-fp="source"><option value="">Toutes les sources</option>${sourcesUtilisees().map(s => `<option ${FP.source === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
   <select class="champ" data-fp="pays"><option value="">Tous les pays</option>${pays.map(s => `<option ${FP.pays === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
   ${modules().prospection ? `<p class="vide" style="padding:0 0 12px">Les affaires en cours. Les ${D.contacts.filter(c => AVANT.includes(c.etape) && pipelineDe(c) === pa).length} prospects pas encore engagés sont dans <a href="#/prospection">À contacter</a>.</p>` : '<p class="vide" style="padding:0 0 12px">Tes affaires en cours, de la première demande à la vente.</p>'}
-  <div class="kanban">${ETAPES.filter(([k]) => !AVANT.includes(k)).map(([k, l]) => { const cs = D.contacts.filter(c => c.etape === k && ok(c)).sort((a, b) => (b.cle - a.cle) || (b.maj - a.maj));
-    return `<div class="col" data-col="${k}"><div class="col__t"><b>${l}<span>${cs.length}</span></b><small>${totauxPipeline(c => c.etape === k && ok(c))}</small></div>
-      <div class="col__c">${cs.slice(0, MAX_COL).map(c => { const prochaine = D.taches.filter(t => t.contact === c.id && !t.fait).sort((a, b) => a.echeance - b.echeance)[0];
+  ${avantVisibles.length ? `<p class="vide" style="padding:0 0 12px">${D.contacts.filter(c => avantVisibles.includes(c.etape) && pipelineDe(c) === pa).length} contact(s) encore « ${esc(avantVisibles.map(k => nomEtapeBrut(k)).join(' » / « '))} » : leurs colonnes sont au début du pipeline.</p>` : ''}
+  <div class="kanban">${ETAPES.filter(([k]) => !AVANT.includes(k) || avantVisibles.includes(k)).map(([k, l]) => { const cs = D.contacts.filter(c => c.etape === k && ok(c)).sort((a, b) => (b.cle - a.cle) || (b.maj - a.maj));
+    return `<div class="col" data-col="${k}"><div class="col__t"><b>${l}<span>${cs.length}</span></b><small>${sommeMontants(c => c.etape === k && ok(c))}</small></div>
+      <div class="col__c">${cs.slice(0, FPC[k] || MAX_COL).map(c => { const prochaine = D.taches.filter(t => t.contact === c.id && !t.fait).sort((a, b) => a.echeance - b.echeance)[0];
         return `<a class="carte" draggable="true" data-carte="${c.id}" href="#/contact/${c.id}"><b>${esc(c.entreprise || c.nom)}</b><small>${esc(c.nom)}${c.pays ? ' · ' + esc(c.pays) : ''}</small>
         <div class="carte__bas"><span class="tag">${esc(c.source)}</span><span class="carte__v">${fmtMontant(c.valeur, c.devise)}</span></div>
-        ${prochaine ? `<small style="margin-top:6px" class="${prochaine.echeance < debutJour(Date.now()) ? 'retard' : ''}">→ ${esc(prochaine.titre)} · ${fmtDate(prochaine.echeance)}</small>` : ''}</a><select class="champ carte__etape" data-carte-etape="${c.id}" aria-label="Changer l'étape de ${esc(nomContact(c))}">${ETAPES.map(([k2, l2]) => `<option value="${k2}" ${k2 === c.etape ? 'selected' : ''}>${l2}</option>`).join('')}</select>`; }).join('')}${cs.length > MAX_COL ? `<a class="btn btn--petit" href="#/contacts" data-voir-etape="${k}">+ ${cs.length - MAX_COL} autres dans Contacts</a>` : ''}</div></div>`; }).join('')}</div>`;
+        ${prochaine ? `<small style="margin-top:6px" class="${prochaine.echeance < debutJour(Date.now()) ? 'retard' : ''}">→ ${esc(prochaine.titre)} · ${fmtDate(prochaine.echeance)}</small>` : ''}</a><select class="champ carte__etape" data-carte-etape="${c.id}" aria-label="Changer l'étape de ${esc(nomContact(c))}">${ETAPES.map(([k2, l2]) => `<option value="${k2}" ${k2 === c.etape ? 'selected' : ''}>${l2}</option>`).join('')}</select>`; }).join('')}${cs.length > (FPC[k] || MAX_COL) ? `<button type="button" class="btn btn--petit" data-col-plus="${k}">Voir ${Math.min(MAX_COL, cs.length - (FPC[k] || MAX_COL))} de plus</button><a class="btn btn--petit" href="#/contacts" data-voir-etape="${k}">+ ${cs.length - (FPC[k] || MAX_COL)} autres dans Contacts</a>` : ''}</div></div>`; }).join('')}</div>`;
 }
 let kanbanX = 0;
 vPipeline.apres = () => {
   let glisse = null, x = null, boucle = null;
   const k = $('.kanban');
   if (k) { k.scrollLeft = kanbanX; k.addEventListener('scroll', () => kanbanX = k.scrollLeft); }
+  document.querySelectorAll('[data-col-plus]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); const c0 = b.dataset.colPlus; FPC[c0] = (FPC[c0] || MAX_COL) + MAX_COL; route(); }));
   // Défilement automatique : en glissant une carte près du bord gauche ou droit, les colonnes défilent.
   const defiler = () => {
     if (!glisse || !k) { boucle = null; return; }
@@ -728,31 +827,68 @@ vPipeline.apres = () => {
     el.addEventListener('dragstart', e => { glisse = el.dataset.carte; el.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', glisse); if (k) k.style.scrollSnapType = 'none'; if (!boucle) boucle = requestAnimationFrame(defiler); });
     el.addEventListener('dragend', () => { el.classList.remove('drag'); glisse = null; x = null; if (k) k.style.scrollSnapType = ''; });
   });
+  /* Glisser au doigt : beaucoup de téléphones n'offrent pas le glisser-déposer natif. Appui long (0,4 s) sur une
+     carte, puis on la promène ; un mouvement avant l'appui long reste un défilement normal de la page. */
+  const survol = col => document.querySelectorAll('#vue .col.survol').forEach(c2 => { if (c2 !== col) c2.classList.remove('survol'); });
+  const colSous = (px, py) => { const s = document.elementFromPoint(px, py); return s && s.closest('#vue [data-col]'); };
+  document.querySelectorAll('[data-carte]').forEach(el => {
+    let appui = null, depart = null, doigt = false;
+    const finir = (e, annule) => { clearTimeout(appui); appui = null; if (!doigt) return; doigt = false;
+      if (e.cancelable) e.preventDefault();
+      const p = (e.changedTouches || [])[0], id = glisse; glisse = null; x = null; el.classList.remove('drag'); if (k) k.style.scrollSnapType = ''; survol(null);
+      const col = !annule && p ? colSous(p.clientX, p.clientY) : null, c = contact(id);
+      if (c && col && col.dataset.col !== c.etape) { const av = c.etape; changerEtape(c, col.dataset.col); route(); demanderMotifPerte(c, av); } };
+    el.addEventListener('touchstart', e => { if (e.touches.length !== 1) return; const p = e.touches[0]; depart = { x: p.clientX, y: p.clientY }; clearTimeout(appui);
+      appui = setTimeout(() => { appui = null; doigt = true; glisse = el.dataset.carte; x = depart.x; el.classList.add('drag'); if (k) k.style.scrollSnapType = 'none'; if (!boucle) boucle = requestAnimationFrame(defiler); if (navigator.vibrate) try { navigator.vibrate(15); } catch (er) {} }, 400); }, { passive: true });
+    el.addEventListener('touchmove', e => { const p = e.touches[0]; if (!p) return;
+      if (!doigt) { if (depart && Math.hypot(p.clientX - depart.x, p.clientY - depart.y) > 10) { clearTimeout(appui); appui = null; } return; }
+      if (e.cancelable) e.preventDefault(); x = p.clientX; const col = colSous(p.clientX, p.clientY); survol(col); if (col) col.classList.add('survol'); }, { passive: false });
+    el.addEventListener('touchend', e => finir(e, false));
+    el.addEventListener('touchcancel', e => finir(e, true));
+    el.addEventListener('contextmenu', e => { if (doigt || appui) e.preventDefault(); });
+  });
   document.querySelectorAll('[data-col]').forEach(col => {
     col.addEventListener('dragover', e => { e.preventDefault(); col.classList.add('survol'); });
     col.addEventListener('dragleave', () => col.classList.remove('survol'));
     col.addEventListener('drop', e => { e.preventDefault(); col.classList.remove('survol'); const id = glisse || e.dataTransfer.getData('text/plain'); const c = contact(id);
-      if (c) { changerEtape(c, col.dataset.col); route(); } glisse = null; });
+      if (c) { const av = c.etape; changerEtape(c, col.dataset.col); route(); demanderMotifPerte(c, av); } glisse = null; });
   });
 };
 
 /* ---------- contacts ---------- */
 const FC = { q: '', etape: '', source: '', metier: '', pays: '', pipeline: '', cles: false, tri: 'maj', sens: -1, limite: 150, sel: new Set() };
 const TRIS = { nom: c => nomContact(c).toLowerCase(), etape: c => ETAPES.findIndex(e => e[0] === c.etape), valeur: c => Number(c.valeur) || 0, maj: c => c.maj || c.cree || 0, pays: c => (c.pays || '').toLowerCase() };
+/* Tri des textes dans l'ordre alphabétique français : « Émirats » avant « Suisse », accents et majuscules ignorés. */
+const ORDRE_FR = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
+/* Tri par valeur : une devise après l'autre (la devise principale d'abord), jamais 5 000 MAD mêlés à 5 000 EUR. */
+const rangDevise = c => { const d = c.devise || deviseDefaut(); return (d === deviseDefaut() ? '0' : '1') + d; };
+/* Recherche : accents, majuscules, espaces et ordre des mots ignorés (« cedre » trouve « Cèdre », « bijoux cedre » trouve « Cèdre Bijoux »). */
+const motsRecherche = q => sansAccents(q).split(/\s+/).filter(Boolean);
+const trouveMots = (texte, mots) => { const t = sansAccents(texte); return mots.every(m => t.includes(m)); };
+/* Suppression de contacts : leurs tâches, leur historique et leurs appels partent avec eux, et reviennent avec « Annuler ». */
+function supprimerContacts(ids) {
+  const s = new Set(ids), partis = {};
+  ['contacts', 'taches', 'evenements', 'appels'].forEach(k => { if (!Array.isArray(D[k])) return; const cle = k === 'contacts' ? 'id' : 'contact', garde = [], p = [];
+    D[k].forEach((x, j) => (x && s.has(x[cle]) ? p.push([j, x]) : garde.push(x))); D[k] = garde; partis[k] = p; });
+  return () => Object.entries(partis).forEach(([k, p]) => { const l = D[k] = Array.isArray(D[k]) ? D[k] : [];
+    p.forEach(([j, x]) => { if (k === 'contacts' && l.some(y => y.id === x.id)) return; l.splice(Math.min(j, l.length), 0, x); }); });
+}
 function contactsFiltres() {
-  const q = FC.q.toLowerCase();
+  const q = motsRecherche(FC.q);
   return D.contacts.filter(c => (!FC.cles || c.cle) && (!FC.etape || c.etape === FC.etape) && (!FC.source || c.source === FC.source) && (!FC.metier || metierDe(c) === FC.metier) && (!FC.pays || paysDe(c) === FC.pays) &&
     (!FC.pipeline || pipelineDe(c) === (FC.pipeline === 'defaut' ? '' : FC.pipeline)) &&
-    (!q || [c.nom, c.entreprise, c.email, c.telephone, c.instagram, c.pays, c.ville, c.notes, (c.tags || []).join(' '), Object.values(c.perso || {}).map(texteValPerso).join(' ')].join(' ').toLowerCase().includes(q)))
-    .sort((a, b) => { const f = TRIS[FC.tri], x = f(a), y = f(b); return (x > y ? 1 : x < y ? -1 : 0) * FC.sens; });
+    (!q.length || trouveMots([c.nom, c.entreprise, c.email, c.telephone, c.instagram, c.pays, c.ville, c.notes, (c.tags || []).join(' '), Object.values(c.perso || {}).map(texteValPerso).join(' ')].join(' '), q)))
+    .sort((a, b) => { if (FC.tri === 'valeur') { const da = rangDevise(a), db = rangDevise(b); if (da !== db) return da < db ? -1 : 1; }
+      const f = TRIS[FC.tri], x = f(a), y = f(b); return (typeof x === 'string' && typeof y === 'string' ? ORDRE_FR.compare(x, y) : (x > y ? 1 : x < y ? -1 : 0)) * FC.sens; });
 }
 function vContacts() {
   const cs = contactsFiltres();
   const visibles = new Set(cs.map(c => c.id));
   [...FC.sel].forEach(id => { if (!visibles.has(id)) FC.sel.delete(id); });
-  const pays = [...new Set(D.contacts.map(paysDe))].sort();
+  const pays = [...new Set(D.contacts.map(paysDe))].sort(ORDRE_FR.compare);
   const th = (k, l, cl = '') => `<th class="${cl} triable" data-tri="${k}">${l}${FC.tri === k ? (FC.sens > 0 ? ' ↑' : ' ↓') : ''}</th>`;
-  const tousCoches = cs.length && cs.slice(0, FC.limite).every(c => FC.sel.has(c.id));
+  /* « Tout sélectionner » prend tout le filtre, même les lignes pas encore affichées : la barre le dit. */
+  const tousCoches = cs.length && cs.every(c => FC.sel.has(c.id)), selCaches = FC.sel.size - cs.slice(0, FC.limite).filter(c => FC.sel.has(c.id)).length;
   return `<div class="tete"><div><h1>Contacts</h1><p>${D.contacts.length} contacts · ${cs.length} affichés</p></div>
     <div class="actions"><label class="btn">Importer un CSV<input type="file" accept=".csv,text/csv" data-import hidden></label><button class="btn" data-export>Exporter</button><button class="btn btn--lime" data-nouveau>+ Contact</button></div></div>
   <div class="filtres"><input class="champ" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" style="flex:1;min-width:200px" placeholder="Rechercher un nom, une entreprise, un tag…" value="${esc(FC.q)}" data-fc="q">
@@ -765,7 +901,7 @@ function vContacts() {
   <div class="filtres filtres--vues" style="margin-top:-6px;align-items:center">${(() => { const actif = vuesEnr().findIndex(v => memeFiltre(v.f, FC)); return vuesEnr().map((v, j) => `<span class="ligne__t" style="display:inline-flex;align-items:center;gap:2px"><button class="btn btn--petit${j === actif ? ' btn--lime' : ''}" data-vue="${j}" title="${esc(v.nom)}">${esc(v.nom)}</button><button class="mini" data-vue-suppr="${j}" aria-label="Supprimer la liste ${esc(v.nom)}">×</button></span>`).join(''); })()}
     ${memeFiltre(FC, {}) ? '' : '<button class="btn btn--petit" data-vue-ajout>Enregistrer cette liste</button><button class="btn btn--petit" data-vue-raz>Tout afficher</button>'}
     ${vuesEnr().length || !memeFiltre(FC, {}) ? '' : '<small class="mono">Filtre tes contacts, puis enregistre la liste pour la retrouver en un clic.</small>'}</div>
-  ${FC.sel.size ? `<div class="barre-sel"><b>${FC.sel.size} sélectionné${FC.sel.size > 1 ? 's' : ''}</b>
+  ${FC.sel.size ? `<div class="barre-sel"><b>${FC.sel.size} sélectionné${FC.sel.size > 1 ? 's' : ''}</b>${selCaches > 0 ? `<small>dont ${selCaches} pas encore affiché${selCaches > 1 ? 's' : ''}</small>` : ''}
     <select class="champ" data-lot="etape"><option value="">Changer l'étape…</option>${ETAPES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
     <select class="champ" data-lot="metier"><option value="">Changer le métier…</option>${listeMetiers().map(m => `<option>${esc(m)}</option>`).join('')}</select>
     ${plusieursPipelines() ? `<select class="champ" data-lot="pipeline"><option value="">Changer de pipeline…</option>${listePipelines(D.reglages || {}).map(([i, n]) => `<option value="${esc(i || 'defaut')}">${esc(n)}</option>`).join('')}</select>` : ''}
@@ -773,12 +909,19 @@ function vContacts() {
     <button class="btn btn--petit" data-lot-relance>Relancer demain</button>
     <button class="btn btn--petit btn--danger" data-lot-suppr>Supprimer</button>
     <button class="btn btn--petit" data-lot-vider>Désélectionner</button></div>` : ''}
-  <div class="bloc" style="padding:0;overflow-x:auto"><table class="table"><thead><tr><th style="width:34px"><input type="checkbox" data-sel-tous ${tousCoches ? 'checked' : ''} aria-label="Tout sélectionner"></th>${th('nom', 'Contact')}${th('etape', 'Étape')}<th class="cache-m">Métier</th>${th('pays', 'Pays', 'cache-m')}${th('valeur', 'Valeur')}${th('maj', 'Mis à jour', 'cache-m')}</tr></thead><tbody>
+  <div class="bloc" style="padding:0;overflow-x:auto"><table class="table"><thead><tr><th style="width:34px"><input type="checkbox" data-sel-tous ${tousCoches ? 'checked' : ''} aria-label="Tout sélectionner" title="Sélectionner les ${cs.length} contact${cs.length > 1 ? 's' : ''} de la liste"></th>${th('nom', 'Contact')}${th('etape', 'Étape')}<th class="cache-m">Métier</th>${th('pays', 'Pays', 'cache-m')}${th('valeur', 'Valeur')}${th('maj', 'Mis à jour', 'cache-m')}</tr></thead><tbody>
   ${cs.slice(0, FC.limite).map(c => `<tr class="cliquable ${FC.sel.has(c.id) ? 'choisi' : ''}" data-ouvrir="${c.id}"><td><input type="checkbox" data-sel="${c.id}" ${FC.sel.has(c.id) ? 'checked' : ''} aria-label="Sélectionner ${esc(nomContact(c))}"></td><td><b>${c.cle ? '★ ' : ''}${esc(c.entreprise || c.nom)}</b><small>${esc(c.nom)}${c.ville ? ' · ' + esc(c.villeCourte || c.ville) : ''}${c.desinscrit ? ' · <span class="retard">désinscrit</span>' : ''}</small></td>
     <td><span class="tag tag--etape">${plusieursPipelines() ? nomEtapeDans(c.etape, pipelineDe(c)) : nomEtape(c.etape)}</span>${plusieursPipelines() ? `<small>${esc(nomPipeline(pipelineDe(c)))}</small>` : ''}</td><td class="cache-m"><small>${esc(metierDe(c))}</small></td><td class="cache-m">${esc(paysDe(c))}</td><td>${fmtMontant(c.valeur, c.devise)}</td><td class="cache-m">${fmtDate(c.maj)}</td></tr>`).join('') ||
     '<tr><td colspan="7" class="vide" style="padding:18px">Aucun contact ne correspond.</td></tr>'}</tbody></table></div>
   ${cs.length > FC.limite ? `<div class="actions" style="justify-content:center;margin-top:12px"><button class="btn" data-plus>Afficher ${Math.min(150, cs.length - FC.limite)} de plus (${cs.length - FC.limite} restants)</button></div>` : ''}`;
 }
+/* Lien de retour de la fiche : la page d'où l'on vient (Tableau, Tâches, Contacts…), pas toujours le Pipeline.
+   Écouteur posé avant celui du routeur : la page d'origine est connue avant le rendu. */
+let retourFiche = '';
+window.addEventListener('hashchange', e => { if (!/^#\/contact\//.test(location.hash)) return;
+  const r = (String(e.oldURL || '').split('#')[1] || '').replace(/^\/?/, '').split('/')[0] || 'tableau'; if (r !== 'contact') retourFiche = r; });
+function lienRetourFiche() { const a = retourFiche && document.querySelector('.nav__liens a[data-r="' + CSS.escape(retourFiche) + '"]'), nom = a ? (a.querySelector('span') || a).textContent.trim() : '';
+  return nom ? `<a class="retour" href="#/${esc(retourFiche)}">← ${esc(nom)}</a>` : '<a class="retour" href="#/contacts">← Contacts</a>'; }
 function vFiche(id) {
   const c = contact(id);
   if (!c) return `<a class="retour" href="#/contacts">← Contacts</a><p class="vide">Contact introuvable.</p>`;
@@ -787,7 +930,7 @@ function vFiche(id) {
   const icone = { note: '✎', etape: '→', creation: '+', message: '✉', tache: '✓' };
   /* Chaque pipeline nomme ses étapes à sa façon : la fiche montre celles du pipeline de ce contact. */
   const EF = plusieursPipelines() ? etapesVisibles(pipelineDe(c)) : ETAPES;
-  return `<a class="retour" href="#/pipeline">← Pipeline</a>
+  return `${lienRetourFiche()}
   <div class="fiche">
     <section class="bloc">
       <div class="ident">${c.cle ? '<span class="tag tag--lime">★ Compte clé</span>' : ''}<h1>${esc(c.entreprise || c.nom)}</h1><p>${esc(c.nom)}${c.priorite ? ' · priorité ' + esc(c.priorite) : ''}</p>${c.site ? `<p><a href="${esc(/^https?:/.test(c.site) ? c.site : 'https://' + c.site)}" target="_blank" rel="noopener noreferrer" style="color:var(--lime)">${esc(c.site.replace(/^https?:\/\//, '').slice(0, 48))} ↗</a></p>` : ''}</div>
@@ -805,7 +948,7 @@ function vFiche(id) {
         <label><span class="mono">Site</span><input class="champ" value="${esc(c.site)}" data-champ="site"></label>
         <label><span class="mono">Ce qu'on sait</span><textarea class="champ" style="min-height:110px;resize:vertical" data-champ="notes">${esc(c.notes)}</textarea></label>
         ${modules().prospection ? '' : '<!--'}<label><span class="mono">Le point qui touche (vérifié, avec sa preuve : source et date)</span><textarea class="champ" style="min-height:60px;resize:vertical" data-champ="pointCle" placeholder="Une seule observation mesurée sur son activité">${esc(c.pointCle)}</textarea></label>${modules().prospection ? '' : '-->'}
-        <label><span class="mono">E-mail</span><input class="champ" type="email" value="${esc(c.email)}" data-champ="email"></label>
+        <label><span class="mono">E-mail</span><input class="champ" type="email" value="${esc(c.email)}" data-champ="email"${c.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c.email) ? ' aria-invalid="true" title="E-mail incomplet : vérifie-le"' : ''}></label>
         <label><span class="mono">Téléphone</span><input class="champ" type="tel" value="${esc(c.telephone)}" data-champ="telephone"></label>
         <label><span class="mono">Instagram</span><input class="champ" value="${esc(c.instagram)}" data-champ="instagram" placeholder="@compte"></label>
         ${champsPerso().map(f => champPersoHTML(c, f)).join('')}
@@ -854,8 +997,13 @@ vFiche.apres = id => {
     if (k === 'valeur' && c.projet && !c.projet.soldePaye) { const p = c.projet;
       if (!p.acomptePaye) { const part = ancienne > 0 && Number(p.acompte) > 0 ? Number(p.acompte) / ancienne : 0.5; p.acompte = Math.round(v * part); }
       p.solde = Math.max(0, v - (Number(p.acompte) || 0)); automatismes(c); }
-    sauver(); toast('Enregistré');
-    if (['nom', 'entreprise', 'valeur', 'devise', 'cle'].includes(k)) route();
+    /* E-mail mal formé : gardé tel quel (saisie en cours possible), mais signalé. */
+    const mailDouteux = k === 'email' && v && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+    if (k === 'email') { if (mailDouteux) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid'); }
+    sauver(); toast(mailDouteux ? 'Enregistré, mais cet e-mail semble incomplet (ex. nom@domaine.com) : vérifie-le' : 'Enregistré');
+    /* Appeler, WhatsApp, E-mail suivent tout de suite le téléphone, l'e-mail, le pays ou « désinscrit ». */
+    if (['telephone', 'email', 'instagram', 'pays', 'desinscrit', 'alcool'].includes(k)) { const rc = $('.raccourcis'); if (rc) rc.innerHTML = actionsRapides(c); }
+    if (['nom', 'entreprise', 'valeur', 'devise', 'cle'].includes(k)) routeApresFocus();
   }));
   document.querySelectorAll('[data-perso]').forEach(el => el.addEventListener('change', () => {
     const f = champsPerso().find(x => x.cle === el.dataset.perso); if (!f) return;
@@ -865,25 +1013,30 @@ vFiche.apres = id => {
     const avant = p[f.cle];
     if (v === '') delete p[f.cle]; else p[f.cle] = v;
     if (avant === p[f.cle]) return;
-    c.maj = Date.now(); journal(c.id, 'note', f.nom + ' : ' + (texteValPerso(v) || '—')); sauver(); toast('Enregistré');
+    const aff = f.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split('-').reverse().join('/') : texteValPerso(v);
+    c.maj = Date.now(); journal(c.id, 'note', f.nom + ' : ' + (aff || '—')); sauver(); toast('Enregistré');
   }));
   const tagIn = $('[data-ajout-tag]');
-  tagIn.addEventListener('keydown', e => { if (e.key === 'Enter' && tagIn.value.trim()) { const tg = tagIn.value.trim(); c.tags = [...new Set([...(c.tags || []), tg])]; CRM.emit('tag', { c, tag: tg }); sauver(); route(); } });
+  /* Un tag déjà présent (même en d'autres majuscules) n'est ni ajouté ni annoncé : aucune règle ne se redéclenche. */
+  tagIn.addEventListener('keydown', e => { if (e.key === 'Enter' && tagIn.value.trim()) { const tg = tagIn.value.trim();
+    if ((c.tags || []).some(x => String(x).trim().toLowerCase() === tg.toLowerCase())) { tagIn.value = ''; toast('Tag « ' + tg + ' » déjà présent'); return; }
+    c.tags = [...(c.tags || []), tg]; CRM.emit('tag', { c, tag: tg }); sauver(); route(); } });
   document.querySelectorAll('[data-suppr-tag]').forEach(b => b.addEventListener('click', () => { c.tags.splice(+b.dataset.supprTag, 1); sauver(); route(); }));
-  $('[data-note-ajout]').addEventListener('click', () => { const t = $('[data-note]').value.trim(); if (!t) return; journal(c.id, 'note', t); c.maj = Date.now(); sauver(); route(); });
+  $('[data-note-ajout]').addEventListener('click', () => { const t = $('[data-note]').value.trim(); if (!t) return; $('[data-note]').value = ''; journal(c.id, 'note', t); c.maj = Date.now(); sauver(); route(); });
   $('[data-t-ajout]').addEventListener('click', () => { const t = $('[data-t-titre]').value.trim(); if (!t) return;
     const d = $('[data-t-date]').value ? new Date($('[data-t-date]').value + 'T10:00').getTime() : Date.now();
-    D.taches.push({ id: uid(), contact: c.id, titre: t, echeance: d, fait: false, cree: Date.now() }); journal(c.id, 'tache', 'Tâche ajoutée : ' + t); sauver(); route(); });
+    $('[data-t-titre]').value = ''; D.taches.push({ id: uid(), contact: c.id, titre: t, echeance: d, fait: false, cree: Date.now() }); journal(c.id, 'tache', 'Tâche ajoutée : ' + t); sauver(); route(); });
   $('[data-t-titre]').addEventListener('keydown', e => { if (e.key === 'Enter') $('[data-t-ajout]').click(); });
   $('[data-relances]').addEventListener('click', () => {
     if (estExclu(c)) { toast(raisonExclusion(c)); return; }
     [1, 2].forEach(i => D.taches.push({ id: uid(), contact: c.id, titre: 'Relance ' + i + ' (48 h)', echeance: Date.now() + i * 2 * JOUR, fait: false, cree: Date.now() }));
     journal(c.id, 'tache', '2 relances planifiées, à 48 h d\'écart'); sauver(); route();
   });
-  $('[data-suppr-contact]').addEventListener('click', () => {
-    if (!confirm('Supprimer définitivement ' + (c.entreprise || c.nom) + ' et son historique ?')) return;
-    D.contacts = D.contacts.filter(x => x.id !== c.id); D.taches = D.taches.filter(t => t.contact !== c.id); D.evenements = D.evenements.filter(e => e.contact !== c.id); D.appels = D.appels.filter(a => a.contact !== c.id);
+  $('[data-suppr-contact]').addEventListener('click', () => { const nom = c.entreprise || c.nom || 'Contact';
+    if (!confirm('Supprimer ' + nom + ' et son historique ?')) return;
+    const annuler = supprimerContacts([c.id]);
     sauver(); location.hash = '#/contacts';
+    toastAction(nom + ' supprimé', 'Annuler', () => { annuler(); sauver(); location.hash = '#/contact/' + c.id; toast(nom + ' remis'); });
   });
 };
 
@@ -892,31 +1045,54 @@ function vTaches() {
   const n = Date.now(), aj = debutJour(n), fin = aj + JOUR;
   const o = tachesOuvertes().sort((a, b) => a.echeance - b.echeance);
   const groupe = (titre, ts, k) => `<section class="bloc" style="margin-bottom:14px"><h2>${titre} <span class="tag">${ts.length}</span></h2><div class="liste">${(k ? paquet(ts, k) : ts).map(ligneTache).join('') || '<p class="vide">Rien ici.</p>'}</div>${k ? plusL(ts, k) : ''}</section>`;
-  const faites = D.taches.filter(t => t.fait).sort((a, b) => (b.faitLe || b.echeance) - (a.faitLe || a.echeance)).slice(0, 10);
+  const toutesFaites = D.taches.filter(t => t.fait).sort((a, b) => (b.faitLe || b.echeance) - (a.faitLe || a.echeance)), faites = toutesFaites.slice(0, FTF.n), resteF = toutesFaites.length - faites.length;
   return `<div class="tete"><div><h1>Tâches</h1><p>Relances, appels, livrables.</p></div></div>
     <section class="bloc" style="margin-bottom:14px"><h2>Nouvelle tâche</h2><div class="saisie" style="flex-direction:row;flex-wrap:wrap;gap:8px">
       <input class="champ" style="flex:2;min-width:200px" placeholder="Que faut-il faire ?" data-nt="titre">
-      <input class="champ" style="flex:1;min-width:180px" list="liste-contacts-t" placeholder="Client (facultatif)" data-nt="contact"><datalist id="liste-contacts-t">${D.contacts.filter(c => c.etape !== 'perdu').map(c => `<option value="${esc(nomContact(c))}">`).join('')}</datalist>
+      <input class="champ" style="flex:1;min-width:180px" list="liste-contacts-t" placeholder="Client (facultatif)" data-nt="contact"><datalist id="liste-contacts-t">${optionsContacts()}</datalist>
       <input class="champ" type="date" value="${versIso(Date.now())}" data-nt="date"><button class="btn btn--lime" data-nt-ok>Ajouter</button></div></section>
-    ${groupe('En retard', o.filter(t => t.echeance < aj), 'tRetard')}${groupe("Aujourd'hui", o.filter(t => t.echeance >= aj && t.echeance < fin), 'tJour')}${groupe('À venir', o.filter(t => t.echeance >= fin), 'tVenir')}${groupe('Terminées récemment', faites)}`;
+    ${groupe('En retard', o.filter(t => t.echeance < aj), 'tRetard')}${groupe("Aujourd'hui", o.filter(t => t.echeance >= aj && t.echeance < fin), 'tJour')}${groupe('À venir', o.filter(t => t.echeance >= fin), 'tVenir')}<section class="bloc" style="margin-bottom:14px"><h2>Terminées récemment <span class="tag">${toutesFaites.length}</span></h2><div class="liste">${faites.map(ligneTache).join('') || '<p class="vide">Rien ici.</p>'}</div>${resteF > 0 ? `<div class="actions" style="justify-content:center;margin-top:10px"><button class="btn btn--petit" data-faites-plus>Voir ${Math.min(20, resteF)} de plus (${resteF} restante${resteF > 1 ? 's' : ''})</button></div>` : ''}</section>`;
 }
+
+vTaches.apres = () => { const b = $('[data-faites-plus]'); if (b) b.addEventListener('click', () => { FTF.n += 20; route(); }); };
 
 /* ---------- page devis ---------- */
 function statutDevis(c) {
-  const p = c.projet || {}, ordre = rang;
+  const p = c.projet || {};
   if (c.etape === 'perdu') return ['Perdu', ''];
-  if (estSigne(c)) return p.soldePaye ? ['Payé', 'tag--lime'] : p.acomptePaye ? ['Acompte reçu', 'tag--lime'] : ['Signé, acompte attendu', 'tag--alerte'];
+  /* Payé en entier (solde reçu, ou acompte de 100 %) : jamais « En attente », même si l'étape n'a pas bougé. */
+  const paye = !!p.soldePaye || (!!p.acomptePaye && !(Number(p.solde) > 0));
+  if (estSigne(c)) return paye ? ['Payé', 'tag--lime'] : p.acomptePaye ? ['Acompte reçu', 'tag--lime'] : ['Signé, acompte attendu', 'tag--alerte'];
+  if (paye) return ['Payé', 'tag--lime'];
+  if (p.acomptePaye) return ['Acompte reçu', 'tag--lime'];
+  /* Devis enregistré dans l'éditeur mais jamais envoyé : un brouillon n'attend pas de réponse. */
+  const doc = p.devisNum ? (c.documents || []).find(d => d && d.type === 'devis' && String(d.numero) === String(p.devisNum)) : null;
+  if (doc && doc.statut === 'brouillon') return ['Brouillon', ''];
   if (p.devisEnvoi && finDevis(p) < Date.now()) return ['Expiré', 'tag--alerte'];
   return ['En attente', ''];
+}
+/* « + Devis » de la page Devis : choisir le contact, puis l'éditeur de devis s'ouvre sur sa fiche. */
+function modaleNouveauDevis() {
+  $('#modale').innerHTML = `<h2>Nouveau devis</h2><div class="champs"><label><span class="mono">Pour quel contact ?</span><input class="champ" list="liste-contacts-dv" data-dv-contact placeholder="Nom de l'entreprise ou du client" autocomplete="off"></label><datalist id="liste-contacts-dv">${optionsContacts()}</datalist></div>
+    <div class="actions"><button class="btn" data-fermer>Annuler</button><button class="btn btn--lime" data-dv-choisi>Créer le devis</button></div>`;
+  $('#voile').hidden = false; const i = $('[data-dv-contact]'); i.focus();
+  const ok = () => { const r = contactParSaisie(i.value), c = r.c; if (!c) { toast(i.value.trim() ? msgIntrouvable(r) : 'Choisis le contact du devis'); return; }
+    $('#voile').hidden = true;
+    const ouvrir = () => { if (window.DevisFactures && typeof DevisFactures.ouvrir === 'function') DevisFactures.ouvrir(c.id, 'devis'); else toast('Ouvre « Créer le devis » dans la fiche de ' + nomContact(c)); };
+    if (location.hash === '#/contact/' + c.id) { ouvrir(); return; }
+    window.addEventListener('hashchange', () => setTimeout(ouvrir, 0), { once: true }); location.hash = '#/contact/' + c.id; };
+  $('[data-dv-choisi]').addEventListener('click', ok);
+  i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); ok(); } });
 }
 function vDevis() {
   const l = D.contacts.filter(c => c.projet && c.projet.devisEnvoi).sort((a, b) => enMs(b.projet.devisEnvoi) - enMs(a.projet.devisEnvoi));
   const somme = f => { const t = {}; l.forEach(c => { const v = f(c); if (v) t[c.devise] = (t[c.devise] || 0) + v; }); return Object.entries(t).map(([d, v]) => fmtMontant(v, d)).join(' · ') || '0'; };
   const attente = l.filter(c => statutDevis(c)[0] === 'En attente' || statutDevis(c)[0] === 'Expiré');
-  const signes = l.filter(c => !['En attente', 'Expiré', 'Perdu'].includes(statutDevis(c)[0]));
-  const decides = l.filter(c => statutDevis(c)[0] !== 'En attente');
+  const signes = l.filter(c => !['En attente', 'Expiré', 'Perdu', 'Brouillon'].includes(statutDevis(c)[0]));
+  const decides = l.filter(c => !['En attente', 'Brouillon'].includes(statutDevis(c)[0]));
+  const brouillons = l.filter(c => statutDevis(c)[0] === 'Brouillon').length;
   const aEncaisser = (() => { const t = {}; D.contacts.forEach(c => duClient(c).forEach(d => { const dv = d.devise || c.devise; t[dv] = (t[dv] || 0) + d.montant; })); return Object.entries(t).map(([d, v]) => fmtMontant(v, d)).join(' · ') || '0'; })();
-  return `<div class="tete"><div><h1>Devis</h1><p>Tous les devis envoyés, leur échéance et ce qui a été payé.</p></div></div>
+  return `<div class="tete"><div><h1>Devis</h1><p>Tes devis, leur échéance et ce qui a été payé.${brouillons ? ' ' + brouillons + ' brouillon' + (brouillons > 1 ? 's' : '') + ' pas encore envoyé' + (brouillons > 1 ? 's' : '') + '.' : ''}</p></div>${lectureSeule() ? '' : '<div class="actions"><button class="btn btn--lime" data-devis-nouveau>+ Devis</button></div>'}</div>
   <div class="kpis">
     <div class="kpi kpi--lime"><span class="mono">En attente de réponse</span><b>${attente.filter(c => statutDevis(c)[0] === 'En attente').length}</b><small>${somme(c => attente.includes(c) && statutDevis(c)[0] === 'En attente' ? Number(c.valeur) || 0 : 0)}${attente.some(c => statutDevis(c)[0] === 'Expiré') ? ' · ' + attente.filter(c => statutDevis(c)[0] === 'Expiré').length + ' expiré(s)' : ''}</small></div>
     <div class="kpi"><span class="mono">Devis signés</span><b>${signes.length}</b><small>${somme(c => signes.includes(c) ? Number(c.valeur) || 0 : 0)}</small></div>
@@ -929,6 +1105,8 @@ function vDevis() {
   </tbody></table></div>${plusL(l, 'devis')}`;
 }
 
+vDevis.apres = () => { const b = $('[data-devis-nouveau]'); if (b) b.addEventListener('click', modaleNouveauDevis); };
+
 /* ---------- page à contacter ---------- */
 const METIERS_BASE = ['Bijouterie', 'Immobilier', 'Clinique dentaire', 'Santé et médical', 'Auto-école', 'École', "Appel d'offres", 'E-commerce et boutique', 'Autre'];
 const listeMetiers = () => [...METIERS_BASE.filter(m => m !== 'Autre'), ...((D && D.metiers) || []), 'Autre'];
@@ -936,6 +1114,7 @@ const metierDe = c => c.metier || 'Autre';
 const paysDe = c => c.pays || 'Non renseigné';
 const villeDe = c => c.villeCourte || 'Ville non précisée';
 const FPR = { q: '', pays: '', ville: '', metier: '', source: '', etape: 'a-contacter', limite: 100 };
+restaurerFiltres(FPR, 'prospection', ['q', 'pays', 'ville', 'metier', 'source', 'etape']); if (!AVANT.includes(FPR.etape)) FPR.etape = 'a-contacter';
 function ajouterMetier() {
   const nom = (prompt('Nom du nouveau corps de métier :') || '').trim();
   if (!nom) return;
@@ -973,6 +1152,13 @@ function vProspection() {
   const l2 = l1.filter(c => !FPR.ville || villeDe(c) === FPR.ville);
   const parMetier = compte(l2, metierDe);
   const l = l2.filter(c => !FPR.metier || metierDe(c) === FPR.metier).sort((a, b) => (b.cle - a.cle) || nomContact(a).localeCompare(nomContact(b)));
+  /* Score (module automatisations) : le tri porte sur TOUTE la liste avant la coupe à 100, sinon les mieux notés
+     attendent derrière « Afficher 100 de plus ». Même ordre que celui que le module applique aux lignes affichées. */
+  if (window.CRM && CRM.auto && typeof CRM.auto.score === 'function') { try { const sc = new Map(l.map(c => [c.id, Number(CRM.auto.score(c).n) || 0])); l.sort((a, b) => (sc.get(b.id) - sc.get(a.id)) || nomContact(a).localeCompare(nomContact(b))); } catch (e) {} }
+  /* « Appelables maintenant » (module automatisations) : ce filtre aussi porte sur TOUTE la liste avant la coupe à 100. */
+  const filtreAp = !!(window.CRM && CRM.auto && typeof CRM.auto.filtreAppelables === 'function' && typeof CRM.auto.appelable === 'function' && CRM.auto.filtreAppelables());
+  const tous = l.length;
+  if (filtreAp) { const a = l.filter(c => { try { return CRM.auto.appelable(c); } catch (e) { return false; } }); l.length = 0; a.forEach(c => l.push(c)); }
   const nb = k => D.contacts.filter(c => c.etape === k && !estExclu(c)).length;
   const menu = (cle, titre, tous, entrees) => `<label class="choix"><span class="mono">${titre}</span><select class="champ" data-fpr="${cle}"><option value="">${tous}</option>${entrees.map(([v, n]) => `<option value="${esc(v)}" ${FPR[cle] === v ? 'selected' : ''}>${esc(v)} (${n})</option>`).join('')}</select></label>`;
   const metiersMenu = [...listeMetiers().map(m => [m, parMetier[m] || 0]).filter(([m, n]) => n || (D.metiers || []).includes(m) || FPR.metier === m)];
@@ -989,11 +1175,11 @@ function vProspection() {
   <div class="filtres" style="margin-top:12px"><input class="champ" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" style="flex:1;min-width:200px" placeholder="Rechercher (nom, tag…)" value="${esc(FPR.q)}" data-fpr="q">
     <select class="champ" data-fpr="source"><option value="">Toutes les sources</option>${SOURCES.map(s => `<option ${FPR.source === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
     ${FPR.pays || FPR.ville || FPR.metier || FPR.q || FPR.source ? '<button class="btn btn--petit" data-fpr-raz>Tout effacer</button>' : ''}</div>
-  <p class="mono" style="margin:6px 0 10px">${[FPR.pays, FPR.ville, FPR.metier].filter(Boolean).map(esc).join(' › ') || 'Tous'} · ${l.length} contact${l.length > 1 ? 's' : ''}</p>
+  <p class="mono" style="margin:6px 0 10px" data-fpr-nb="${l.length}" data-fpr-appelables="${filtreAp ? 1 : 0}">${[FPR.pays, FPR.ville, FPR.metier].filter(Boolean).map(esc).join(' › ') || 'Tous'} · ${l.length} contact${l.length > 1 ? 's' : ''}${filtreAp ? ' appelable' + (l.length > 1 ? 's' : '') + ' maintenant (sur ' + tous + ')' : ''}</p>
   <div class="bloc" style="padding:0;overflow-x:auto"><table class="table"><thead><tr><th>Contact</th><th class="cache-m">Ville</th><th class="cache-m">Métier</th><th>Joindre</th><th></th></tr></thead><tbody>
   ${l.slice(0, FPR.limite).map(c => `<tr class="cliquable" data-ouvrir="${c.id}"><td><a href="#/contact/${c.id}"><b>${esc(nomContact(c))}</b></a><br><small class="mono">${esc((c.nom || '').slice(0, 60))}</small></td><td class="cache-m">${esc(villeDe(c))}<br><small class="mono">${esc(paysDe(c))}</small></td><td class="cache-m"><span class="tag">${esc(metierDe(c))}</span></td>
     <td><small>${c.telephone ? `<a href="tel:${esc(premierTel(c).replace(/[^\d+]/g, ''))}">${esc(c.telephone)}</a><br>` : ''}${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a><br>` : ''}${c.instagram ? esc(c.instagram) : ''}</small></td>
-    <td style="white-space:nowrap"><button class="btn btn--petit" data-noter-appel="${c.id}">☎ Appel</button> ${c.etape === 'a-contacter' ? `<button class="btn btn--petit" data-marquer-contacte="${c.id}">Contacté</button>` : `<button class="btn btn--petit" data-relance-demain="${c.id}">Relancer demain</button>`}</td></tr>`).join('') || '<tr><td colspan="5" class="vide">Personne pour cette sélection.</td></tr>'}
+    <td style="white-space:nowrap"><button class="btn btn--petit" data-noter-appel="${c.id}">☎ Appel</button> ${c.etape === 'a-contacter' ? `<button class="btn btn--petit" data-marquer-contacte="${c.id}">Contacté</button>` : `<button class="btn btn--petit" data-relance-demain="${c.id}">Relancer demain</button>`}</td></tr>`).join('') || (filtreAp && tous ? '<tr><td colspan="5" class="vide">Personne n’est appelable maintenant dans cette sélection (heure locale du contact, de 9 h à 17 h). Décoche « Appelables maintenant » pour voir les ' + tous + ' contact' + (tous > 1 ? 's' : '') + '.</td></tr>' : '<tr><td colspan="5" class="vide">Personne pour cette sélection.</td></tr>')}
   </tbody></table></div>
   ${l.length > FPR.limite ? `<div class="actions" style="justify-content:center;margin-top:12px"><button class="btn" data-fpr-plus>Afficher ${Math.min(100, l.length - FPR.limite)} de plus (${l.length - FPR.limite} restants)</button></div>` : ''}`;
 }
@@ -1017,34 +1203,82 @@ function migrerAppels() {
 }
 const dansPeriode = (t, jours) => !jours || t >= Date.now() - jours * JOUR;
 const tauxJoint = l => l.length ? Math.round(100 * l.filter(a => JOINTS.includes(a.issue)).length / l.length) + ' %' : 'Aucun appel';
+/* Choisir un contact par son nom : deux fiches peuvent porter le même nom (deux « Riad Bennis »).
+   Chaque homonyme reçoit un libellé distinct (personne, ville, e-mail ou téléphone) ; un identifiant
+   déjà connu (fenêtre ouverte depuis la fiche) gagne toujours sur la recherche par nom. */
+function libellesContacts(l) {
+  const n = new Map(); l.forEach(x => { const k = nomContact(x).toLowerCase(); n.set(k, (n.get(k) || 0) + 1); });
+  return l.map(x => { const b = nomContact(x); if (n.get(b.toLowerCase()) < 2) return [x, b];
+    const p = [x.nom && x.nom !== b ? x.nom : '', x.villeCourte || x.ville || '', x.email || premierTel(x) || ''].filter(Boolean);
+    return [x, b + ' · ' + (p.join(' · ') || String(x.id).slice(0, 6))]; });
+}
+const optionsContacts = () => libellesContacts(D.contacts).filter(([x]) => x.etape !== 'perdu').map(([, lb]) => `<option value="${esc(lb)}">`).join('');
+function contactParSaisie(saisie, idConnu) {
+  const s = String(saisie || '').trim().toLowerCase(); if (!s) return { c: null };
+  const l = libellesContacts(D.contacts);
+  const sur = idConnu ? l.find(([x]) => x.id === idConnu) : null;
+  if (sur && (sur[1].toLowerCase() === s || nomContact(sur[0]).toLowerCase() === s)) return { c: sur[0] };
+  const exact = l.filter(([, lb]) => lb.toLowerCase() === s); if (exact.length === 1) return { c: exact[0][0] };
+  const parNom = D.contacts.filter(x => nomContact(x).toLowerCase() === s); if (parNom.length === 1) return { c: parNom[0] };
+  if (parNom.length > 1) return { c: null, ambigu: true };
+  const parPersonne = D.contacts.filter(x => String(x.nom || '').trim().toLowerCase() === s); if (parPersonne.length === 1) return { c: parPersonne[0] };
+  return { c: null, ambigu: parPersonne.length > 1 };
+}
+const msgIntrouvable = r => r.ambigu ? 'Plusieurs contacts portent ce nom : choisis-le dans la liste' : 'Contact introuvable : choisis-le dans la liste';
 function modaleAppel(idContact) {
   const c = idContact ? contact(idContact) : null;
+  const libC = c ? (libellesContacts(D.contacts).find(([x]) => x === c) || [c, nomContact(c)])[1] : '';
   $('#modale').innerHTML = `<h2>Noter un appel</h2><div class="champs">
-    <label><span class="mono">Contact</span><input class="champ" list="liste-contacts" data-a="contact" value="${esc(nomContact(c))}" placeholder="Nom de l'entreprise"></label>
-    <datalist id="liste-contacts">${D.contacts.filter(x => x.etape !== 'perdu').map(x => `<option value="${esc(nomContact(x))}">`).join('')}</datalist>
+    <label><span class="mono">Contact</span><input class="champ" list="liste-contacts" data-a="contact" value="${esc(libC)}"${c ? ` data-contact-id="${esc(c.id)}"` : ''} placeholder="Nom de l'entreprise"></label>
+    <datalist id="liste-contacts">${optionsContacts()}</datalist>
     <div class="duo" style="grid-template-columns:1fr 1fr"><label><span class="mono">Sens</span><select class="champ" data-a="sens"><option value="sortant">Sortant</option><option value="entrant">Entrant</option></select></label>
     <label><span class="mono">Durée (min)</span><input class="champ" type="number" min="0" data-a="duree" value="0"></label></div>
     <label><span class="mono">Résultat</span><select class="champ" data-a="issue">${ISSUES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+    <label data-a-rdv-bloc style="display:none"><span class="mono">Date et heure du rendez-vous</span><input class="champ" type="datetime-local" data-a="rdvQuand"></label>
     <label><span class="mono">Ce qui s'est dit</span><textarea class="champ" data-a="note" style="min-height:80px"></textarea></label>
     <label><span class="mono">Prochain pas (facultatif)</span><div class="duo" style="grid-template-columns:1fr 150px"><input class="champ" data-a="suite" placeholder="Ex. rappeler jeudi"><input class="champ" type="date" data-a="suiteDate"></div></label></div>
     <div class="actions"><button class="btn" data-fermer>Annuler</button><button class="btn btn--lime" data-appel-ok>Enregistrer l'appel</button></div>`;
   $('#voile').hidden = false; const fa = $(c ? '[data-a="issue"]' : '[data-a="contact"]'); if (fa) fa.focus();
+  /* « RDV obtenu » : la date du rendez-vous est demandée dans la même fenêtre. */
+  const is = $('[data-a="issue"]'), bl = $('[data-a-rdv-bloc]'); if (is && bl) is.addEventListener('change', () => { bl.style.display = is.value === 'rdv' ? '' : 'none'; });
 }
 function enregistrerAppel() {
   const v = k => $(`[data-a="${k}"]`).value.trim();
-  const nom = v('contact').toLowerCase(), c = D.contacts.find(x => nomContact(x).toLowerCase() === nom);
-  if (!c) { toast('Contact introuvable : choisis-le dans la liste'); return; }
+  const trouve = contactParSaisie(v('contact'), $('[data-a="contact"]').dataset.contactId), c = trouve.c;
+  if (!c) { toast(msgIntrouvable(trouve)); return; }
   const a = { id: uid(), contact: c.id, quand: Date.now(), sens: v('sens'), duree: Math.max(0, Number(v('duree')) || 0), issue: v('issue'), note: v('note') };
+  const rdvQ = a.issue === 'rdv' ? String(($('[data-a="rdvQuand"]') || {}).value || '').trim() : '';
+  if (rdvQ && !/^20\d\d-/.test(rdvQ)) { toast('Date du rendez-vous invalide : vérifie l’année'); return; }
   const etapeAvantAppel = c.etape;
   D.appels.push(a);
   CRM.emit('appel', { c, appel: a });
   journal(c.id, 'appel', 'Appel ' + a.sens + ' · ' + nomIssue(a.issue) + (a.duree ? ' · ' + a.duree + ' min' : '') + (a.note ? ' : ' + a.note : ''));
-  const ordre = rang;
+  const ordre = k => rangC(c, k);
   if (a.issue === 'rdv' && ordre(c.etape) < ordre('rdv')) changerEtape(c, 'rdv');
   else if (modules().prospection && JOINTS.includes(a.issue) && ordre(c.etape) < ordre('appel') && a.issue !== 'refus') changerEtape(c, 'appel');
-  if (v('suite')) D.taches.push({ id: uid(), contact: c.id, titre: v('suite'), echeance: v('suiteDate') ? enMs(v('suiteDate')) : Date.now() + JOUR, fait: false, cree: Date.now() });
-  else if (a.issue === 'rappel' || a.issue === 'messagerie' || a.issue === 'pas-reponse') D.taches.push({ id: uid(), contact: c.id, titre: (a.issue === 'rappel' ? 'Rappeler ' : 'Réessayer d’appeler ') + nomContact(c), echeance: v('suiteDate') ? enMs(v('suiteDate')) : debutJour(Date.now()) + JOUR + 10 * 36e5, fait: false, cree: Date.now() });
-  c.maj = Date.now(); sauver(); $('#voile').hidden = true; if (c.etape === etapeAvantAppel) toast('Appel enregistré'); route();
+  /* Prochain pas : un texte OU une date suffit (une date seule donne « Rappeler … » à cette date).
+     Sans date : demain 10 h. La même tâche déjà ouverte (« Pas de réponse » noté trois fois) est
+     déplacée au lieu d'être recréée. */
+  /* RDV obtenu avec sa date : elle va dans le bloc Rendez-vous de la fiche, comme si on l'y avait tapée. */
+  let rdvNote = '';
+  if (a.issue === 'rdv' && rdvQ) { const deja = !!(c.rdv && c.rdv.quand); c.rdv = { ...(c.rdv || { lieu: lieux()[0] }), quand: rdvQ };
+    if (deja) { delete c.rdv.rappelsFaits; if (c.rdv.presence !== undefined) c.rdv.presence = ''; }
+    journal(c.id, 'note', 'Rendez-vous ' + (deja ? 'déplacé' : 'fixé') + ' : ' + new Date(rdvQ).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + ' · ' + (c.rdv.lieu || ''));
+    if (!deja) CRM.emit('rdv', { c, type: 'fixe' }); rdvNote = ' · rendez-vous le ' + fmtHeure(new Date(rdvQ).getTime()); }
+  else if (a.issue === 'rdv' && !(c.rdv && c.rdv.quand)) rdvNote = ' · date du rendez-vous à fixer dans la fiche';
+  /* Client joint : ses tâches « Rappeler … » / « Réessayer d’appeler … » sont faites, elles quittent « À appeler ». */
+  const fermeesAppel = [];
+  if (['joint', 'rdv', 'refus'].includes(a.issue)) D.taches.filter(t => t.contact === c.id && !t.fait && /^(rappeler|reessayer d.appeler)\b/.test(sansAccents(t.titre))).forEach(t => { t.fait = true; t.faitLe = Date.now(); fermeesAppel.push(t.titre); });
+  if (fermeesAppel.length) journal(c.id, 'tache', 'Tâche terminée (client joint) : ' + fermeesAppel.join(' · '));
+  let suite = null;
+  if (v('suite') || v('suiteDate') || ['rappel', 'messagerie', 'pas-reponse'].includes(a.issue)) {
+    const titre = v('suite') || (a.issue === 'messagerie' || a.issue === 'pas-reponse' ? 'Réessayer d’appeler ' : 'Rappeler ') + nomContact(c);
+    const ech = v('suiteDate') ? enMs(v('suiteDate')) : debutJour(Date.now()) + JOUR + 10 * 36e5;
+    const dej = D.taches.find(t => t.contact === c.id && !t.fait && sansAccents(t.titre) === sansAccents(titre));
+    if (dej) dej.echeance = ech; else D.taches.push({ id: uid(), contact: c.id, titre, echeance: ech, fait: false, cree: Date.now() });
+    suite = { titre, ech };
+  }
+  c.maj = Date.now(); sauver(); $('#voile').hidden = true; if (c.etape === etapeAvantAppel) toast('Appel enregistré' + (suite ? ' · tâche « ' + suite.titre + ' » le ' + fmtDate(suite.ech) : '') + (fermeesAppel.length ? ' · « ' + fermeesAppel[0] + ' » terminée' : '') + rdvNote); route();
 }
 function vAppels() {
   const n = Date.now(), aj = debutJour(n);
@@ -1059,11 +1293,43 @@ function vAppels() {
     <div class="kpi"><span class="mono">RDV obtenus 30 j</span><b>${l30.filter(a => a.issue === 'rdv').length}</b><small>au téléphone</small></div>
   </div>
   <div class="grille2">
-    <section class="bloc"><h2>Journal des appels <span class="tag">${l.length}</span></h2><div class="liste">${l.slice(0, 60).map(a => { const c = contact(a.contact);
-      return `<div class="ligne${c ? ' cliquable' : ''}"${c ? ` data-ouvrir="${c.id}"` : ''}><div class="ligne__t"><b>${c ? `<a href="#/contact/${c.id}">${esc(nomContact(c))}</a>` : 'Contact supprimé'}</b><small>${fmtHeure(a.quand)}${a.duree ? ' · ' + a.duree + ' min' : ''}${a.note ? ' · ' + esc(a.note.slice(0, 110)) : ''}</small></div><span class="tag ${JOINTS.includes(a.issue) ? 'tag--lime' : ''}">${nomIssue(a.issue)}</span></div>`; }).join('') || '<p class="vide">Aucun appel noté.</p>'}</div></section>
+    <section class="bloc"><h2>Journal des appels <span class="tag">${l.length}</span></h2><div class="liste">${l.slice(0, FAP.limite).map(a => { const c = contact(a.contact);
+      return `<div class="ligne${c ? ' cliquable' : ''}"${c ? ` data-ouvrir="${c.id}"` : ''}><div class="ligne__t"><b>${c ? `<a href="#/contact/${c.id}">${esc(nomContact(c))}</a>` : 'Contact supprimé'}</b><small>${fmtHeure(a.quand)}${a.duree ? ' · ' + a.duree + ' min' : ''}${a.note ? ' · ' + esc(a.note.slice(0, 110)) : ''}</small></div><span class="tag ${JOINTS.includes(a.issue) ? 'tag--lime' : ''}">${nomIssue(a.issue)}</span>${lectureSeule() ? '' : `<span class="ligne__actions"><button class="mini" data-appel-modif="${esc(a.id)}" title="Corriger" aria-label="Corriger l’appel du ${fmtHeure(a.quand)}">✎</button><button class="mini" data-appel-suppr="${esc(a.id)}" title="Effacer" aria-label="Effacer l’appel du ${fmtHeure(a.quand)}">×</button></span>`}</div>`; }).join('') || '<p class="vide">Aucun appel noté.</p>'}</div>${l.length > FAP.limite ? `<div class="actions" style="justify-content:center;margin-top:10px"><button class="btn btn--petit" data-appels-plus>Voir ${Math.min(60, l.length - FAP.limite)} de plus (${l.length - FAP.limite} restants)</button></div>` : ''}</section>
     <section class="bloc"><h2>À appeler <span class="tag">${aAppeler.length}</span></h2><div class="liste">${aAppeler.map(t => { const c = contact(t.contact);
       return `<div class="ligne"><div class="ligne__t"><b>${esc(t.titre)}</b><small>${c ? `<a href="#/contact/${c.id}">${esc(nomContact(c))}</a>${c.telephone ? ' · <a href="tel:' + esc(premierTel(c).replace(/[^\d+]/g, '')) + '">' + esc(c.telephone) + '</a>' : ''} · ` : ''}${t.echeance < aj ? '<span class="retard">en retard · </span>' : ''}${fmtDate(t.echeance)}</small></div>${c ? `<button class="btn btn--petit" data-noter-appel="${c.id}">Noter</button>` : ''}</div>`; }).join('') || '<p class="vide">Aucun appel prévu.</p>'}</div></section>
   </div>`;
+}
+
+vAppels.apres = () => {
+  const plus = $('[data-appels-plus]'); if (plus) plus.addEventListener('click', () => { FAP.limite += 60; route(); });
+  document.querySelectorAll('[data-appel-modif]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); modaleCorrigerAppel(b.dataset.appelModif); }));
+  document.querySelectorAll('[data-appel-suppr]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); effacerAppel(b.dataset.appelSuppr); }));
+};
+/* Un appel mal noté se corrige (sens, durée, résultat, note) ; l'historique du contact garde une ligne de la correction. */
+function modaleCorrigerAppel(id) {
+  const a = D.appels.find(x => x.id === id); if (!a) return; const c = contact(a.contact);
+  $('#modale').innerHTML = `<h2>Corriger l’appel</h2><p class="vide" style="padding:0 0 10px">${esc(c ? nomContact(c) : 'Contact supprimé')} · ${fmtHeure(a.quand)}</p><div class="champs">
+    <div class="duo" style="grid-template-columns:1fr 1fr"><label><span class="mono">Sens</span><select class="champ" data-ac="sens">${[['sortant', 'Sortant'], ['entrant', 'Entrant']].map(([k, l]) => `<option value="${k}" ${a.sens === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label><span class="mono">Durée (min)</span><input class="champ" type="number" min="0" data-ac="duree" value="${Number(a.duree) || 0}"></label></div>
+    <label><span class="mono">Résultat</span><select class="champ" data-ac="issue">${ISSUES.map(([k, l]) => `<option value="${k}" ${a.issue === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label><span class="mono">Ce qui s'est dit</span><textarea class="champ" data-ac="note" style="min-height:80px">${esc(a.note || '')}</textarea></label></div>
+    <div class="actions"><button class="btn" data-fermer>Annuler</button><button class="btn btn--lime" data-ac-ok>Enregistrer</button></div>`;
+  $('#voile').hidden = false; $('[data-ac="issue"]').focus();
+  $('[data-ac-ok]').addEventListener('click', () => { const v = k => $(`[data-ac="${k}"]`).value.trim();
+    const n = { sens: v('sens'), duree: Math.max(0, Number(v('duree')) || 0), issue: v('issue'), note: v('note') };
+    if (['sens', 'duree', 'issue', 'note'].every(k => String(a[k] ?? '') === String(n[k]))) { $('#voile').hidden = true; return; }
+    Object.assign(a, n, { corrige: Date.now() });
+    if (c) { journal(c.id, 'note', 'Appel du ' + fmtHeure(a.quand) + ' corrigé : ' + a.sens + ' · ' + nomIssue(a.issue) + (a.duree ? ' · ' + a.duree + ' min' : '') + (a.note ? ' · ' + a.note : '')); c.maj = Date.now(); }
+    sauver(); $('#voile').hidden = true; route(); toast('Appel corrigé'); });
+}
+/* Effacer un appel noté par erreur : « Annuler » le remet. */
+function effacerAppel(id) {
+  const k = D.appels.findIndex(x => x.id === id); if (k < 0) return;
+  const a = D.appels.splice(k, 1)[0], c = contact(a.contact), n0 = D.evenements.length;
+  if (c) journal(c.id, 'note', 'Appel du ' + fmtHeure(a.quand) + ' effacé du journal des appels');
+  const crees = new Set(D.evenements.slice(n0).map(e => e.id));
+  sauver(); route();
+  toastAction('Appel effacé', 'Annuler', () => { if (!D.appels.some(x => x.id === a.id)) D.appels.push(a); D.evenements = D.evenements.filter(e => !crees.has(e.id)); sauver(); route(); toast('Appel remis'); });
 }
 
 /* ---------- suivi ---------- */
@@ -1081,9 +1347,9 @@ function vSuivi() {
   const ligneC = (c, info) => `<div class="ligne cliquable" data-ouvrir="${c.id}"><div class="ligne__t"><b><a href="#/contact/${c.id}">${esc(nomContact(c))}</a></b><small>${nomEtape(c.etape)} · ${info}</small></div><button class="btn btn--petit" data-relance-demain="${c.id}">Relancer demain</button></div>`;
   return `<div class="tete"><div><h1>Suivi</h1><p>Personne ne doit tomber entre les mailles : chaque contact actif a une prochaine action.</p></div></div>
   <div class="kpis">
-    <div class="kpi ${retard.length ? 'kpi--alerte' : ''}"><span class="mono">Relances en retard</span><b>${retard.length}</b><small>tâches dépassées</small></div>
+    <div class="kpi ${retard.length ? 'kpi--alerte' : ''}"><span class="mono">Relances en retard</span><b>${retard.length}</b><small>tâche${retard.length > 1 ? 's' : ''} dépassée${retard.length > 1 ? 's' : ''}</small></div>
     <div class="kpi"><span class="mono">Oubliés</span><b>${oublies.length}</b><small>actifs, rien depuis 7 jours</small></div>
-    <div class="kpi"><span class="mono">Sans prochaine action</span><b>${sansTache.length + oublies.length}</b><small>contacts actifs sans tâche</small></div>
+    <div class="kpi"><span class="mono">Sans prochaine action</span><b>${sansTache.length}</b><small>actifs sans tâche, hors oubliés</small></div>
     <div class="kpi"><span class="mono">Devis en attente</span><b>${devis.length}</b><small>${totauxPipeline(c => c.etape === 'devis')}</small></div>
   </div>
   <div class="grille2">
@@ -1111,14 +1377,14 @@ function vAnalytics() {
   const appels = D.appels.filter(a => dansPeriode(a.quand, J));
   const devisEnv = D.contacts.filter(c => c.projet && c.projet.devisEnvoi && dansPeriode(enMs(c.projet.devisEnvoi), J));
   const somme = (l, f) => { const t = {}; l.forEach(c => { const v = f(c); if (v) t[c.devise] = (t[c.devise] || 0) + v; }); return Object.entries(t).map(([d, v]) => fmtMontant(v, d)).join(' · ') || '0'; };
-  const signes = D.contacts.filter(c => ordre(c.etape) >= ordre('signe') && c.etape !== 'perdu');
+  const signes = D.contacts.filter(c => rangC(c, c.etape) >= rangC(c, 'signe') && c.etape !== 'perdu');
   const signesP = J ? signes.filter(c => c.signeLe && dansPeriode(c.signeLe, J)) : signes;
   const paye = x => (x.acomptePaye ? Number(x.acompte) || 0 : 0) + (x.soldePaye ? Number(x.solde) || 0 : 0);
   const encaisse = (() => { const t = {}; D.contacts.forEach(c => [c.projet, ...(c.projetsPasses || [])].filter(Boolean).forEach(x => { const v = paye(x), d = x.devise || c.devise; if (v) t[d] = (t[d] || 0) + v; })); return Object.entries(t).map(([d, v]) => fmtMontant(v, d)).join(' · ') || '0'; })();
   const vivants = D.contacts.filter(c => c.etape !== 'perdu');
-  const palier = (k, l) => ({ l, v: vivants.filter(c => ordre(c.etape) >= ordre(k)).length });
+  const palier = (k, l) => ({ l, v: vivants.filter(c => rangC(c, c.etape) >= rangC(c, k)).length });
   const ent = [{ l: 'Tous les contacts', v: D.contacts.length }, ...(modules().prospection ? [palier('contacte', 'Contactés'), palier('nouveau', 'Ont répondu')] : [palier('nouveau', 'Demandes reçues')]), palier('rdv', nomEtape('rdv')), palier('devis', nomEtape('devis')), palier('signe', modules().prospection ? 'Clients signés' : nomEtape('signe'))];
-  const sources = SOURCES.map(s => { const cs = D.contacts.filter(c => c.source === s); return { s, n: cs.length, rep: cs.filter(c => c.etape !== 'perdu' && ordre(c.etape) >= ordre('nouveau')).length, rdv: cs.filter(c => c.etape !== 'perdu' && ordre(c.etape) >= ordre('rdv')).length, devis: cs.filter(c => c.etape !== 'perdu' && ordre(c.etape) >= ordre('devis')).length, signes: cs.filter(c => c.etape !== 'perdu' && ordre(c.etape) >= ordre('signe')).length }; }).filter(x => x.n);
+  const sources = sourcesUtilisees().map(s => { const cs = D.contacts.filter(c => c.source === s); return { s, n: cs.length, rep: cs.filter(c => c.etape !== 'perdu' && rangC(c, c.etape) >= rangC(c, 'nouveau')).length, rdv: cs.filter(c => c.etape !== 'perdu' && rangC(c, c.etape) >= rangC(c, 'rdv')).length, devis: cs.filter(c => c.etape !== 'perdu' && rangC(c, c.etape) >= rangC(c, 'devis')).length, signes: cs.filter(c => c.etape !== 'perdu' && rangC(c, c.etape) >= rangC(c, 'signe')).length }; }).filter(x => x.n);
   const semaines = [...Array(8)].map((_, i) => { const fin = debutJour(n) + JOUR - (7 - i) * 7 * JOUR, deb = fin - 7 * JOUR;
     return { l: new Date(deb).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }), contacts: D.contacts.filter(c => c.cree >= deb && c.cree < fin).length, appels: D.appels.filter(a => a.quand >= deb && a.quand < fin).length, actions: D.evenements.filter(e => e.type !== 'creation' && !e.auto && !/\(automatique\)$/.test(e.texte || '') && e.quand >= deb && e.quand < fin).length }; });
   const maxS = Math.max(1, ...semaines.map(s => Math.max(s.appels, s.actions)));
@@ -1135,7 +1401,7 @@ function vAnalytics() {
     <section class="bloc"><h2>Entonnoir</h2><div class="liste">${ent.map((e, i) => `<div class="ligne"><div class="ligne__t" style="flex:1"><b>${e.l} <span class="tag">${e.v}</span></b>${barre(e.v, ent[0].v, i ? (ent[i - 1].v ? Math.round(100 * e.v / ent[i - 1].v) + ' % de l\'étape précédente' : 'étape précédente vide') : perdus + ' perdus au total')}</div></div>`).join('')}</div></section>
     <section class="bloc"><h2>Activité par semaine</h2><div class="liste">${semaines.map(s => `<div class="ligne"><div class="ligne__t" style="flex:1"><b class="mono" style="font-size:12px">sem. du ${s.l}</b>${barre(s.actions, maxS, s.actions + ' actions · ' + s.appels + ' appels · ' + s.contacts + ' nouveaux contacts')}</div></div>`).join('')}</div></section>
   </div>
-  ${(() => { const ordre = rang; const ms = listeMetiers().map(m => { const cs = D.contacts.filter(c => metierDe(c) === m); return { m, n: cs.length, rep: cs.filter(c => c.etape !== 'perdu' && ordre(c.etape) >= ordre('nouveau')).length, rdv: cs.filter(c => c.etape !== 'perdu' && ordre(c.etape) >= ordre('rdv')).length, devis: cs.filter(c => c.etape !== 'perdu' && ordre(c.etape) >= ordre('devis')).length, signes: cs.filter(c => c.etape !== 'perdu' && ordre(c.etape) >= ordre('signe')).length }; }).filter(x => x.n);
+  ${(() => { const ordre = rang; const ms = listeMetiers().map(m => { const cs = D.contacts.filter(c => metierDe(c) === m); return { m, n: cs.length, rep: cs.filter(c => c.etape !== 'perdu' && rangC(c, c.etape) >= rangC(c, 'nouveau')).length, rdv: cs.filter(c => c.etape !== 'perdu' && rangC(c, c.etape) >= rangC(c, 'rdv')).length, devis: cs.filter(c => c.etape !== 'perdu' && rangC(c, c.etape) >= rangC(c, 'devis')).length, signes: cs.filter(c => c.etape !== 'perdu' && rangC(c, c.etape) >= rangC(c, 'signe')).length }; }).filter(x => x.n);
     return `<section class="bloc" style="margin-top:16px;padding:0;overflow-x:auto"><h2 style="padding:18px 18px 0">Par corps de métier</h2><table class="table"><thead><tr><th>Métier</th><th>Contacts</th><th>Ont répondu</th><th>RDV</th><th>Devis</th><th>Signés</th><th>Taux de réponse</th></tr></thead><tbody>${ms.sort((a, b) => b.n - a.n).map(x => `<tr><td>${esc(x.m)}</td><td>${x.n}</td><td>${x.rep}</td><td>${x.rdv}</td><td>${x.devis}</td><td>${x.signes}</td><td>${Math.round(100 * x.rep / x.n)} %</td></tr>`).join('')}</tbody></table></section>`; })()}
   <section class="bloc" style="margin-top:16px;padding:0;overflow-x:auto"><h2 style="padding:18px 18px 0">Par source</h2><table class="table"><thead><tr><th>Source</th><th>Contacts</th><th>Ont répondu</th><th>RDV</th><th>Devis</th><th>Signés</th><th>Taux de réponse</th></tr></thead><tbody>
     ${sources.sort((a, b) => b.n - a.n).map(x => `<tr><td>${esc(x.s)}</td><td>${x.n}</td><td>${x.rep}</td><td>${x.rdv}</td><td>${x.devis}</td><td>${x.signes}</td><td>${x.n ? Math.round(100 * x.rep / x.n) + ' %' : '—'}</td></tr>`).join('')}</tbody></table></section>
@@ -1153,7 +1419,7 @@ function blocJournal() {
     <p class="mono" style="font-size:11px;margin:0 0 10px">Tout ce qui a été fait, du plus récent au plus ancien. ${D.evenements.length} ligne${D.evenements.length > 1 ? 's' : ''} au total${FJ.q ? ' · ' + l.length + ' trouvée' + (l.length > 1 ? 's' : '') : ''}.</p>
     <input class="champ" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" style="width:100%;margin-bottom:10px" placeholder="Chercher dans le journal (nom, action…)" value="${esc(FJ.q)}" data-fj="q">
     <div class="liste">${vus.map(e => { const c = contact(e.contact);
-      return `<div class="ligne"><div class="ligne__t" style="flex:1"><b>${esc(e.texte || e.type)}</b><small>${c ? `<a href="#/contact/${c.id}">${esc(nomContact(c))}</a> · ` : 'contact supprimé · '}${fmtHeure(e.quand)}</small></div>${e.auto ? '<span class="tag">auto</span>' : ''}</div>`; }).join('') || '<p class="vide">Aucune ligne ne correspond.</p>'}</div>
+      return `<div class="ligne"><div class="ligne__t" style="flex:1"><b>${esc(e.texte || e.type)}</b><small>${c ? `<a href="#/contact/${c.id}">${esc(nomContact(c))}</a> · ` : e.contact ? 'contact supprimé · ' : ''}${fmtHeure(e.quand)}</small></div>${e.auto ? '<span class="tag">auto</span>' : ''}</div>`; }).join('') || '<p class="vide">Aucune ligne ne correspond.</p>'}</div>
     ${l.length > FJ.limite ? `<div class="actions" style="justify-content:center;margin-top:10px"><button class="btn btn--petit" data-journal-plus>Afficher ${Math.min(60, l.length - FJ.limite)} de plus (${l.length - FJ.limite} restantes)</button></div>` : ''}</section>`;
 }
 function exporterJournal() {
@@ -1167,18 +1433,29 @@ function exporterJournal() {
 }
 
 /* ---------- fiche : actions rapides, rendez-vous, messages ---------- */
-const INDICATIFS = { 'Maroc': '212', 'France': '33', 'Belgique': '32', 'Suisse': '41', 'Émirats arabes unis': '971', 'Émirats': '971', 'UAE': '971', 'Dubaï': '971', 'États-Unis': '1', 'Royaume-Uni': '44', 'UK': '44', 'Liban': '961' };
+const INDICATIFS = { 'Maroc': '212', 'France': '33', 'Belgique': '32', 'Suisse': '41', 'Émirats arabes unis': '971', 'Émirats': '971', 'UAE': '971', 'Dubaï': '971', 'États-Unis': '1', 'Royaume-Uni': '44', 'UK': '44', 'Liban': '961',
+  'Espagne': '34', 'Portugal': '351', 'Allemagne': '49', 'Pays-Bas': '31', 'Canada': '1', 'Algérie': '213', 'Tunisie': '216', 'Arabie saoudite': '966', 'Qatar': '974' };
+/* Pays où le 0 national tombe une fois l'indicatif écrit (+33 06 … s'écrit 33 6 … pour WhatsApp). */
+const ZERO_NATIONAL = ['212', '33', '32', '41', '971', '44', '961', '49', '31', '213', '216', '966'];
 const sansAccents = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const paysPropre = p => { const k = Object.keys(INDICATIFS).find(x => sansAccents(x) === sansAccents(p)); return k && !['UAE', 'UK', 'Dubaï', 'Émirats'].includes(k) ? k : String(p || '').trim(); };
 const indicatif = c => { const k = Object.keys(INDICATIFS).find(x => sansAccents(x) === sansAccents(paysDe(c))); return k ? INDICATIFS[k] : ''; };
 function numeroWhatsApp(c) {
-  let n = String(c.telephone || '').split(SEP_TEL)[0].replace(/\(0\)/g, '').replace(/[^\d+]/g, '');
+  const n = String(c.telephone || '').split(SEP_TEL)[0].replace(/\(0\)/g, '').replace(/[^\d+]/g, '');
   if (!n) return '';
-  if (n.startsWith('+')) return n.slice(1);
-  if (n.startsWith('00')) return n.slice(2);
-  if (n.startsWith('0') && indicatif(c)) return indicatif(c) + n.slice(1);
-  if (n.startsWith('0')) return '';   /* numéro local sans pays connu : pas de lien WhatsApp faux */
-  return n;
+  const ind = indicatif(c);
+  let intl;
+  if (n.startsWith('+')) intl = n.slice(1).replace(/\+/g, '');
+  else if (n.startsWith('00')) intl = n.slice(2);
+  else if (n.startsWith('0')) { if (!ind) return ''; intl = ind + n.replace(/^0+/, ''); }   /* numéro local sans pays connu : pas de lien WhatsApp faux */
+  /* Ni 0 ni indicatif (« 6 00 00 00 32 », « (305) 555-0132 ») : on ajoute l'indicatif du pays, sauf si le
+     numéro le porte déjà (« 33 6 12 34 56 78 »). Pays inconnu : pas de lien plutôt qu'un lien vers un inconnu. */
+  else if (ind && !(n.startsWith(ind) && n.length >= ind.length + 8)) intl = ind + n;
+  else if (ind || n.length >= 11) intl = n;
+  else return '';
+  const z = ZERO_NATIONAL.find(k => intl.startsWith(k + '0'));
+  if (z) intl = z + intl.slice(z.length + 1);
+  return intl.length >= 8 && intl.length <= 15 ? intl : '';
 }
 function lienInstagram(c) { const h = String(c.instagram || '').trim().replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/^@/, '').split(/[/?\s]/)[0]; return /^[A-Za-z0-9._]{2,30}$/.test(h) ? 'https://www.instagram.com/' + h + '/' : ''; }
 function actionsRapides(c) {
@@ -1186,7 +1463,7 @@ function actionsRapides(c) {
   const tel = String(c.telephone || '').split(SEP_TEL)[0].trim(), wa = numeroWhatsApp(c), ig = lienInstagram(c);
   return [tel ? `<a class="btn btn--petit" href="tel:${esc(tel.replace(/\s/g, ''))}">☎ Appeler</a>` : '',
     wa ? `<a class="btn btn--petit" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : '',
-    c.email ? `<a class="btn btn--petit" href="mailto:${esc(c.email)}">✉ E-mail</a>` : '',
+    c.email && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c.email) ? `<a class="btn btn--petit" href="mailto:${esc(c.email)}">✉ E-mail</a>` : '',
     ig ? `<a class="btn btn--petit" href="${esc(ig)}" target="_blank" rel="noopener noreferrer">Instagram</a>` : '',
     `<button class="btn btn--petit" data-message="${c.id}">✎ Message type</button>`,
     `<button class="btn btn--petit" data-noter-appel="${c.id}">Noter un appel</button>`].join('');
@@ -1206,27 +1483,60 @@ function brancherRdv(c) {
      dès que la saisie au clavier forme une date valide (« 01/12 14:03 » en tapant « 15/12 14:30 »). */
   const valider = el => {
     if (el.dataset.rdv === 'quand' && el.value.trim() === String((c.rdv || {}).quand || '')) return;
+    if (el.dataset.rdv === 'quand' && el.value && !/^20\d\d-/.test(el.value)) { toast('Date du rendez-vous invalide : vérifie l’année'); return; }
+    /* Date effacée à la main : pas de rendez-vous sans date en mémoire. Il est retiré, le journal le dit, « Annuler » le rend. */
+    if (el.dataset.rdv === 'quand' && !el.value.trim()) {
+      const ancien = c.rdv, t0 = new Date(ancien.quand), quand0 = isNaN(t0) ? String(ancien.quand) : t0.toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+      journal(c.id, 'note', 'Rendez-vous retiré (date effacée) : ' + quand0 + (ancien.lieu ? ' · ' + ancien.lieu : '') + (ancien.objet ? ' · ' + ancien.objet : ''));
+      delete c.rdv; c.maj = Date.now(); sauver(); route();
+      toastAction('Date effacée : rendez-vous retiré', 'Annuler', () => { if (c.rdv && c.rdv.quand) return; c.rdv = ancien; journal(c.id, 'note', 'Rendez-vous remis : ' + quand0); c.maj = Date.now(); sauver(); route(); });
+      return;
+    }
+    const dejaDate = String((c.rdv || {}).quand || '');
     c.rdv = { ...(c.rdv || { lieu: lieux()[0] }), [el.dataset.rdv]: el.value.trim() };
     if (el.dataset.rdv === 'quand' && el.value) {
-      journal(c.id, 'note', 'Rendez-vous fixé : ' + new Date(el.value).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + ' · ' + (c.rdv.lieu || ''));
-      const o = rang;
-      if (o(c.etape) < o('rdv')) changerEtape(c, 'rdv', true);
-      CRM.emit('rdv', { c, type: 'fixe' });
+      const quandTxt = new Date(el.value).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + ' · ' + (c.rdv.lieu || '');
+      /* Rendez-vous déjà daté puis corrigé (14 h → 15 h) : c'est le même rendez-vous, déplacé.
+         Les rappels déjà marqués repartent de zéro, mais aucune règle « rendez-vous fixé » ne se redéclenche. */
+      if (dejaDate) { journal(c.id, 'note', 'Rendez-vous déplacé : ' + quandTxt); delete c.rdv.rappelsFaits; if (c.rdv.presence !== undefined) c.rdv.presence = ''; }
+      else {
+        journal(c.id, 'note', 'Rendez-vous fixé : ' + quandTxt);
+        const o = k => rangC(c, k);
+        if (o(c.etape) < o('rdv')) changerEtape(c, 'rdv', true);
+        CRM.emit('rdv', { c, type: 'fixe' });
+      }
     }
     c.maj = Date.now(); sauver(); route();
+    /* Rendez-vous dans le passé, ou à la même minute qu'un autre : enregistré, mais on prévient. */
+    if (el.dataset.rdv === 'quand' && el.value) { const t = new Date(el.value).getTime(), autre = D.contacts.find(x => x !== c && x.rdv && String(x.rdv.quand || '').slice(0, 16) === el.value.slice(0, 16));
+      const av = [t < Date.now() ? 'ce rendez-vous est dans le passé' : '', autre ? nomContact(autre) + ' a déjà un rendez-vous à la même heure' : ''].filter(Boolean);
+      if (av.length) toast('Attention : ' + av.join(' · ')); }
   };
   document.querySelectorAll('[data-rdv]').forEach(el => {
     if (el.dataset.rdv !== 'quand') { el.addEventListener('change', () => valider(el)); return; }
     /* Choix au calendrier : « change » arrive une fois, on enregistre après 700 ms sans autre changement.
        Saisie au clavier : chaque chiffre relance l'attente, seule la date finale compte. */
+    /* Tant que le champ a le focus, on n'enregistre pas (une date intermédiaire, « 01/12 14:03 », serait
+       enregistrée et le champ redessiné sous les doigts) : sortie du champ ou Entrée. Une pause dans la frappe
+       n'enregistre rien et ne redessine rien. */
     let attente = null;
-    el.addEventListener('change', () => { clearTimeout(attente); attente = setTimeout(() => valider(el), 700); });
-    el.addEventListener('blur', () => { clearTimeout(attente); valider(el); });
-    el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } });
+    const plusTard = ms => { clearTimeout(attente); attente = setTimeout(() => { attente = null; valider(el); }, ms); };
+    el.addEventListener('change', () => { if (document.activeElement === el) { clearTimeout(attente); attente = null; return; } plusTard(700); });
+    el.addEventListener('blur', () => { clearTimeout(attente); attente = null; valider(el); });
+    el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } else { clearTimeout(attente); attente = null; } });
   });
-  const f = $('[data-rdv-fait]'); if (f) f.addEventListener('click', () => { journal(c.id, 'note', 'Rendez-vous tenu' + (c.rdv.objet ? ' : ' + c.rdv.objet : '')); const o = rang; if (o(c.etape) < o('appel')) changerEtape(c, 'appel', true); delete c.rdv; c.maj = Date.now(); sauver(); route(); toast('Rendez-vous noté comme tenu'); CRM.emit('rdv', { c, type: 'tenu' }); sauver(); });
-  const ab = $('[data-rdv-absent]'); if (ab) ab.addEventListener('click', () => { journal(c.id, 'note', 'Rendez-vous manqué : le client n’est pas venu'); const quandRdv = String((c.rdv || {}).quand || ''); delete c.rdv; if (!estExclu(c)) tacheAuto(c, 'absent', 'Relancer ' + nomContact(c) + ' : rendez-vous manqué', debutJour(Date.now()) + JOUR + 10 * 36e5, quandRdv); c.maj = Date.now(); sauver(); route(); toast('Rendez-vous manqué noté · relance demain'); CRM.emit('rdv', { c, type: 'manque' }); sauver(); });
-  const a = $('[data-rdv-annule]'); if (a) a.addEventListener('click', () => { if (!confirm('Annuler ce rendez-vous ? La date, le lieu et l’objet seront effacés.')) return; journal(c.id, 'note', 'Rendez-vous annulé'); delete c.rdv; c.maj = Date.now(); sauver(); route(); });
+  const f = $('[data-rdv-fait]'); if (f) f.addEventListener('click', () => { journal(c.id, 'note', 'Rendez-vous tenu' + (c.rdv.objet ? ' : ' + c.rdv.objet : '')); const o = k => rangC(c, k); if (o(c.etape) < o('appel')) changerEtape(c, 'appel', true); delete c.rdv; c.maj = Date.now();
+    /* Les règles passent AVANT le rendu : la fiche montre tout de suite leurs tâches et leurs tags. */
+    CRM.emit('rdv', { c, type: 'tenu' }); sauver(); route(); toast('Rendez-vous noté comme tenu'); });
+  const ab = $('[data-rdv-absent]'); if (ab) ab.addEventListener('click', () => { journal(c.id, 'note', 'Rendez-vous manqué : le client n’est pas venu'); const quandRdv = String((c.rdv || {}).quand || ''); delete c.rdv; if (!estExclu(c)) tacheAuto(c, 'absent', 'Relancer ' + nomContact(c) + ' : rendez-vous manqué', debutJour(Date.now()) + JOUR + 10 * 36e5, quandRdv); c.maj = Date.now();
+    /* Une règle « pas venu » peut remplacer la relance fixe : elle passe avant le rendu, sinon la fiche
+       montrerait comme ouverte une tâche déjà fermée (et la cocher la rouvrirait). */
+    CRM.emit('rdv', { c, type: 'manque' }); sauver(); route(); toast('Rendez-vous manqué noté · relance demain'); });
+  const a = $('[data-rdv-annule]'); if (a) a.addEventListener('click', () => { if (!confirm('Annuler ce rendez-vous ? La date, le lieu et l’objet seront effacés.')) return;
+    const ancien = c.rdv, t0 = ancien && ancien.quand ? new Date(ancien.quand) : null;
+    journal(c.id, 'note', 'Rendez-vous annulé' + (t0 && !isNaN(t0) ? ' : ' + t0.toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + (ancien.lieu ? ' · ' + ancien.lieu : '') : '') + (ancien && ancien.objet ? ' · ' + ancien.objet : ''));
+    delete c.rdv; c.maj = Date.now(); sauver(); route();
+    toastAction('Rendez-vous annulé', 'Annuler', () => { if (c.rdv) return; c.rdv = ancien; journal(c.id, 'note', 'Annulation du rendez-vous défaite'); c.maj = Date.now(); sauver(); route(); }); });
 }
 function remplirModele(texte, c) {
   const p = c.projet || {};
@@ -1235,18 +1545,22 @@ function remplirModele(texte, c) {
   const v = { prenom: personne.split(' ')[0], nom: personne, entreprise: c.entreprise || '', ville: c.villeCourte || c.ville || '', pays: paysDe(c), lien_maquette: p.lienMaquette || '', numero_devis: p.devisNum || '', montant: fmtMontant(c.valeur, c.devise),
     point: c.pointCle || '', expire_le: longue(p.devisEnvoi && finDevis(p)), expire_le_en: longue(p.devisEnvoi && finDevis(p), true), mise_en_ligne: longue(p.miseEnLigne && enMs(p.miseEnLigne)),
     lien_avis: (D.reglages && D.reglages.lienAvis) || '', etape: ((etapesDe(D.reglages || {}).toutes || []).find(e => e[0] === c.etape) || [c.etape, ''])[1], creneau_matin: '', creneau_apres_midi: '', prochaine_etape: '', date_suite: '' };
-  return String(texte).replace(/\{(\w+)\}/g, (m, k) => k in v && String(v[k]).trim() ? v[k] : '[à compléter : ' + k + ']');
+  /* {prénom}, { entreprise }, {Lien maquette} : accents, majuscules, espaces autour ou dedans ne comptent pas.
+     Une accolade qui n'est pas une variable connue (texte libre avec espaces) reste telle quelle. */
+  return String(texte).replace(/\{\s*([^{}\n]{1,40}?)\s*\}/g, (m, brut) => { const k = sansAccents(brut).replace(/[\s-]+/g, '_');
+    if (!Object.prototype.hasOwnProperty.call(v, k)) return /^\w+$/.test(brut) ? '[à compléter : ' + brut + ']' : m;
+    return String(v[k]).trim() ? v[k] : '[à compléter : ' + k + ']'; });
 }
 function modaleMessage(id) {
   const c = contact(id), ms = D.modeles || [];
   if (estExclu(c)) { toast(raisonExclusion(c) + ' : aucun message'); return; }
-  if (!ms.length) { $('#modale').innerHTML = `<h2>Messages types</h2><p class="vide" style="padding:0 0 12px">Aucun modèle pour l'instant. Crée tes messages types dans Réglages (relance de devis, confirmation de commande, prise de rendez-vous…). Ils se remplissent tout seuls avec le nom du client.</p><div class="actions"><button class="btn" data-fermer>Fermer</button><a class="btn btn--lime" href="#/reglages" data-fermer>Aller aux réglages</a></div>`; $('#voile').hidden = false; return; }
+  if (!ms.length) { $('#modale').innerHTML = `<h2>Messages types</h2><p class="vide" style="padding:0 0 12px">Aucun modèle pour l'instant. Crée tes messages types dans Réglages (relance de devis, confirmation de commande, prise de rendez-vous…). Ils se remplissent tout seuls avec le nom du client.</p><div class="actions"><button class="btn" data-fermer>Fermer</button><a class="btn btn--lime" href="#/reglages" data-fermer>Aller aux réglages</a></div>`; $('#voile').hidden = false; $('#modale [data-fermer]').focus(); return; }
   $('#modale').innerHTML = `<h2>Message type · ${esc(nomContact(c))}</h2><div class="champs">
     <label><span class="mono">Modèle</span><select class="champ" data-msg-modele>${ms.map((m, i) => `<option value="${i}">${esc(m.titre)}</option>`).join('')}</select></label>
     <label><span class="mono">Message (tu peux le retoucher)</span><textarea class="champ" data-msg-texte style="min-height:170px">${esc(remplirModele(ms[0].texte, c))}</textarea></label></div>
-    <p class="vide" style="padding:6px 0 10px">Rien n'est envoyé automatiquement : WhatsApp et l'e-mail s'ouvrent avec le texte, c'est toi qui envoies.</p>
+    <p class="vide" style="padding:6px 0 10px">Rien ne part sans ton clic : relis le message, puis choisis comment l'envoyer.</p>
     <div class="actions"><button class="btn" data-fermer>Fermer</button><button class="btn" data-msg-copier="${c.id}">Copier</button>${numeroWhatsApp(c) ? `<button class="btn" data-msg-wa="${c.id}">Ouvrir WhatsApp</button>` : ''}${c.email ? `<button class="btn btn--lime" data-msg-mail="${c.id}">Ouvrir l'e-mail</button>` : ''}</div>`;
-  $('#voile').hidden = false;
+  $('#voile').hidden = false; $('[data-msg-modele]').focus();
   $('[data-msg-modele]').addEventListener('change', e => { $('[data-msg-texte]').value = remplirModele(ms[+e.target.value].texte, c); });
 }
 function noterMessage(c, canal) { const m = (D.modeles || [])[+$('[data-msg-modele]').value]; journal(c.id, 'message', 'Message « ' + (m ? m.titre : '') + ' » préparé (' + canal + ')'); CRM.emit('message', { c, canal, modele: m ? m.titre : '' }); c.maj = Date.now(); sauver(); }
@@ -1255,9 +1569,9 @@ function noterMessage(c, canal) { const m = (D.modeles || [])[+$('[data-msg-mode
 function modaleRecherche() {
   $('#modale').innerHTML = `<div class="recherche"><input class="champ" data-rech type="text" inputmode="search" enterkeyhint="search" placeholder="Rechercher un contact, une entreprise, un téléphone, un tag…" autocomplete="off"><div class="liste" data-rech-res></div><p class="mono" style="margin-top:8px">↑ ↓ pour choisir · Entrée pour ouvrir · Échap pour fermer</p></div>`;
   $('#voile').hidden = false; const i = $('[data-rech]'); i.focus(); let pos = 0, res = [];
-  const maj = () => { const q = i.value.trim().toLowerCase();
+  const maj = () => { const q = i.value.trim().toLowerCase(), mots = motsRecherche(q);
     const qd = q.replace(/\D/g, '');
-    res = q ? D.contacts.filter(c => [c.entreprise, c.nom, c.email, c.telephone, c.instagram, c.ville, c.pays, c.metier, c.notes, (c.tags || []).join(' ')].join(' ').toLowerCase().includes(q) || (qd.length >= 4 && String(c.telephone || '').replace(/\D/g, '').includes(qd))).sort((a, b) => (b.cle - a.cle) || (b.maj - a.maj)).slice(0, 12) : [];
+    res = q ? D.contacts.filter(c => trouveMots([c.entreprise, c.nom, c.email, c.telephone, c.instagram, c.ville, c.pays, c.metier, c.notes, (c.tags || []).join(' '), Object.values(c.perso || {}).map(texteValPerso).join(' ')].join(' '), mots) || (qd.length >= 4 && String(c.telephone || '').replace(/\D/g, '').includes(qd))).sort((a, b) => (b.cle - a.cle) || (b.maj - a.maj)).slice(0, 12) : [];
     pos = Math.min(pos, Math.max(0, res.length - 1));
     $('[data-rech-res]').innerHTML = res.map((c, k) => `<div class="ligne cliquable ${k === pos ? 'choisi' : ''}" data-ouvrir="${c.id}" style="cursor:pointer"><div class="ligne__t"><b>${c.cle ? '★ ' : ''}${esc(nomContact(c))}</b><small>${esc(c.nom || '')} · ${esc(paysDe(c))} · ${esc(metierDe(c))}</small></div><span class="tag tag--etape">${nomEtape(c.etape)}</span></div>`).join('') || (q ? '<p class="vide">Aucun résultat.</p>' : ''); };
   i.addEventListener('input', () => { pos = 0; maj(); });
@@ -1268,18 +1582,20 @@ function modaleRecherche() {
 const FAG = { decalage: 0 };
 function vAgenda() {
   const lundi = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + FAG.decalage * 7); return d.getTime(); })();
-  const jours = [...Array(7)].map((_, i) => lundi + i * JOUR);
+  /* Jours de calendrier, pas des tranches de 24 h : la semaine du changement d'heure a un jour de 23 ou 25 h. */
+  const jourSuivant = j => { const d = new Date(j); d.setDate(d.getDate() + 1); return d.getTime(); };
+  const jours = [...Array(7)].map((_, i) => { const d = new Date(lundi); d.setDate(d.getDate() + i); return d.getTime(); });
   const rdvs = D.contacts.filter(c => c.rdv && c.rdv.quand).map(c => ({ c, t: new Date(c.rdv.quand).getTime() }));
   const auj = debutJour(Date.now());
   return `<div class="tete"><div><h1>Agenda</h1><p>Rendez-vous et tâches de la semaine du ${new Date(lundi).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}.</p></div>
     <div class="actions"><button class="btn" data-sem="-1">← Semaine précédente</button><button class="btn" data-sem="0">Cette semaine</button><button class="btn" data-sem="1">Semaine suivante →</button></div></div>
   <section class="bloc" style="margin-bottom:12px"><div class="saisie" style="flex-direction:row;flex-wrap:wrap">
     <input class="champ" style="flex:2;min-width:200px" placeholder="Nouvelle tâche : que faut-il faire ?" data-nt="titre">
-    <input class="champ" style="flex:1;min-width:180px" list="liste-contacts-ag" placeholder="Client (facultatif)" data-nt="contact"><datalist id="liste-contacts-ag">${D.contacts.filter(c => c.etape !== 'perdu').map(c => `<option value="${esc(nomContact(c))}">`).join('')}</datalist>
+    <input class="champ" style="flex:1;min-width:180px" list="liste-contacts-ag" placeholder="Client (facultatif)" data-nt="contact"><datalist id="liste-contacts-ag">${optionsContacts()}</datalist>
     <input class="champ" type="date" value="${versIso(Date.now())}" data-nt="date"><button class="btn btn--lime" data-nt-ok>Ajouter</button></div></section>
   ${(() => { const retard = FAG.decalage === 0 ? D.taches.filter(x => !x.fait && x.echeance < lundi).sort((a, b) => a.echeance - b.echeance) : [];
     return retard.length ? `<section class="bloc agenda-retard" style="margin-bottom:12px"><h2>En retard <span class="tag tag--alerte">${retard.length}</span></h2><div class="agenda-retard__l">${retard.map(x => { const c = contact(x.contact); return `<div class="evt-tache"><button class="coche" data-coche="${x.id}" aria-label="Terminer"></button><span>${esc(x.titre)}<small>${fmtDate(x.echeance)}${c ? ` · <a href="#/contact/${c.id}">${esc(nomContact(c))}</a>` : ''}</small></span></div>`; }).join('')}</div></section>` : ''; })()}
-  <div class="agenda">${jours.map(j => { const r = rdvs.filter(x => x.t >= j && x.t < j + JOUR).sort((a, b) => a.t - b.t); const ts = D.taches.filter(x => !x.fait && x.echeance >= j && x.echeance < j + JOUR);
+  <div class="agenda">${jours.map(j => { const r = rdvs.filter(x => x.t >= j && x.t < jourSuivant(j)).sort((a, b) => a.t - b.t); const ts = D.taches.filter(x => !x.fait && x.echeance >= j && x.echeance < jourSuivant(j));
     return `<div class="jour ${j === auj ? 'jour--auj' : ''}"><div class="jour__t"><b>${new Date(j).toLocaleDateString('fr-FR', { weekday: 'long' })}</b><small>${new Date(j).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</small><button class="jour__plus" data-ag-jour="${versIso(j)}" aria-label="Ajouter une tâche ce jour" title="Ajouter une tâche ce jour">+</button></div>
       ${r.map(x => `<a class="evt-rdv" href="#/contact/${x.c.id}"><b>${new Date(x.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} · ${esc(nomContact(x.c))}</b><small>${esc(x.c.rdv.lieu || '')}${x.c.rdv.objet ? ' · ' + esc(x.c.rdv.objet) : ''}</small></a>`).join('')}
       ${ts.map(x => { const c = contact(x.contact); return `<div class="evt-tache"><button class="coche" data-coche="${x.id}" aria-label="Terminer : ${esc(x.titre)}"></button><span>${x.echeance < auj ? '<small class="retard">en retard</small>' : ''}${esc(x.titre)}${c ? `<small><a href="#/contact/${c.id}">${esc(nomContact(c))}</a></small>` : ''}</span></div>`; }).join('')}
@@ -1293,7 +1609,7 @@ function modaleModele(i) {
   $('#modale').innerHTML = `<h2>${i === '' || i == null ? 'Nouveau message type' : 'Modifier le message type'}</h2><div class="champs">
     <label><span class="mono">Titre</span><input class="champ" data-mod="titre" value="${esc(m.titre)}" placeholder="Ex. Relance du devis"></label>
     <label><span class="mono">Texte</span><textarea class="champ" data-mod="texte" style="min-height:170px" placeholder="Bonjour {prenom}, …">${esc(m.texte)}</textarea></label>
-    <p class="mono" style="font-size:10.5px">Variables : {prenom} {nom} {entreprise} {ville} {pays} {lien_maquette} {numero_devis} {montant} {point} {expire_le} {expire_le_en} {mise_en_ligne} {lien_avis}. À taper dans le message : {creneau_matin} {creneau_apres_midi} {prochaine_etape} {date_suite}</p></div>
+    <p class="mono" style="font-size:10.5px;text-transform:none">Variables : {prenom} {nom} {entreprise} {ville} {pays} {lien_maquette} {numero_devis} {montant} {point} {expire_le} {expire_le_en} {mise_en_ligne} {lien_avis}. À taper dans le message : {creneau_matin} {creneau_apres_midi} {prochaine_etape} {date_suite}. Accents et majuscules acceptés : {Prénom} vaut {prenom}.</p></div>
     <div class="actions"><button class="btn" data-fermer>Annuler</button><button class="btn btn--lime" data-mod-ok="${i == null ? '' : i}">Enregistrer</button></div>`;
   $('#voile').hidden = false; $('[data-mod="titre"]').focus();
 }
@@ -1315,8 +1631,19 @@ function restaurer(txt) {
 const joursDepuisSauvegarde = () => D.derniereSauvegarde ? Math.floor((Date.now() - D.derniereSauvegarde) / JOUR) : null;
 
 /* ---------- réglages ---------- */
+/* Flèches ↑ ↓ des Réglages : une étape monte ou descend d'un cran dans le pipeline actif.
+   « Devis signé » reste le repère fixe (rien ne le franchit, sinon des affaires deviendraient « signées ») et « Perdu » la dernière. */
+const zoneEtape = (toutes, i) => { const iS = toutes.findIndex(x => x[0] === 'signe'), k = toutes[i][0]; return k === 'perdu' ? 3 : k === 'signe' ? 1 : i < iS ? 0 : 2; };
+function flechesEtape(toutes, i) {
+  const [k, n] = toutes[i];
+  if (k === 'signe') return '<small class="mono" style="white-space:nowrap">place fixe</small>';
+  if (k === 'perdu') return '';
+  const z = zoneEtape(toutes, i), haut = i > 0 && zoneEtape(toutes, i - 1) === z, bas = i < toutes.length - 1 && zoneEtape(toutes, i + 1) === z;
+  const off = ' disabled style="opacity:.35;cursor:default"';
+  return `<span style="display:inline-flex;gap:4px"><button type="button" class="mini" data-rg-monter="${esc(k)}" aria-label="Monter l’étape « ${esc(n)} »"${haut ? '' : off}>↑</button><button type="button" class="mini" data-rg-descendre="${esc(k)}" aria-label="Descendre l’étape « ${esc(n)} »"${bas ? '' : off}>↓</button></span>`;
+}
 function blocPersonnalisation() {
-  const r = D.reglages || {}, { toutes, cach } = etapesDe(r), m = modules(), perso = ((r.etapes || {}).perso || []);
+  const r = D.reglages || {}, { toutes, cach } = etapesDe(r), m = modules(), perso = (confEtapes(r).perso || []), occupees = new Set(D.contacts.filter(c => pipelineDe(c) === pipelineActif()).map(c => c.etape));
   return `<section class="bloc" style="grid-column:1/-1"><h2>Personnalisation de ton CRM</h2>
     <div class="champs champs--2">
       <label><span class="mono">Nom de ton entreprise</span><input class="champ" data-rg="entreprise" value="${esc((r.identite || {}).entreprise || '')}" placeholder="Affiché dans le menu et l'onglet"></label>
@@ -1331,7 +1658,7 @@ function blocPersonnalisation() {
     <div class="saisie" style="flex-direction:row;flex-wrap:wrap;margin-top:8px"><input class="champ" style="flex:1;min-width:160px" placeholder="Nouveau pipeline (ex. Recrutement)" data-pl-nouveau><button class="btn btn--petit btn--lime" data-pl-ajout ${pipelinesEnr(r).length >= MAX_PIPELINES - 1 ? 'disabled' : ''}>Ajouter</button></div>
     <p class="mono" style="margin:14px 0 6px">Étapes ${plusieursPipelines() ? 'de « ' + esc(nomPipeline(pipelineActif())) + ' »' : 'du pipeline'} (renomme, masque, ajoute)${plusieursPipelines() ? ' — choisis le pipeline à régler :' : ''}</p>
     ${plusieursPipelines() ? `<div class="filtres" style="margin-bottom:8px"><select class="champ" data-pl-actif aria-label="Pipeline à régler">${listePipelines(r).map(([i, nm]) => `<option value="${esc(i)}" ${pipelineActif() === i ? 'selected' : ''}>${esc(nm)}</option>`).join('')}</select></div>` : ''}
-    <div class="liste">${toutes.map(([k, n]) => `<div class="ligne"><div class="ligne__t" style="flex:1"><input class="champ" data-rg-etape="${esc(k)}" value="${esc(n)}" aria-label="Nom de l'étape"></div>${k === 'perdu' ? '<small class="mono">toujours visible</small>' : k.startsWith('p-') ? `<button class="mini" data-rg-suppr-etape="${esc(k)}" aria-label="Supprimer l'étape">×</button>` : `<label class="mono" style="white-space:nowrap"><input type="checkbox" data-rg-cacher="${esc(k)}" ${cach.has(k) ? 'checked' : ''}> masquer</label>`}</div>`).join('')}</div>
+    <div class="liste">${toutes.map(([k, n], i) => `<div class="ligne"><div class="ligne__t" style="flex:1"><input class="champ" data-rg-etape="${esc(k)}" value="${esc(n)}" aria-label="Nom de l'étape"></div>${flechesEtape(toutes, i)}${k === 'perdu' ? '<small class="mono">toujours visible</small>' : k.startsWith('p-') ? `<button class="mini" data-rg-suppr-etape="${esc(k)}" aria-label="Supprimer l'étape">×</button>` : `<label class="mono" style="white-space:nowrap"><input type="checkbox" data-rg-cacher="${esc(k)}" ${cach.has(k) ? 'checked' : ''}> masquer</label>${cach.has(k) && occupees.has(k) ? '<small class="mono" style="white-space:nowrap">encore affichée : des contacts y sont</small>' : ''}`}</div>`).join('')}</div>
     <div class="saisie" style="flex-direction:row;flex-wrap:wrap;margin-top:8px"><input class="champ" style="flex:1;min-width:160px" placeholder="Nouvelle étape" data-rg-nouvelle><select class="champ" data-rg-apres>${toutes.filter(([k]) => k !== 'perdu').map(([k, n]) => `<option value="${esc(k)}">après « ${esc(n)} »</option>`).join('')}</select><button class="btn btn--petit btn--lime" data-rg-ajout-etape ${perso.length >= 10 ? 'disabled' : ''}>Ajouter</button></div>
     <p class="mono" style="margin:14px 0 6px">Champs de la fiche (ajoute ce que ton métier demande : taille de doigt, mutuelle, budget maximum…)</p>
     <div class="liste">${(r.champs || []).map(f => `<div class="ligne"><div class="ligne__t" style="flex:1;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
@@ -1346,18 +1673,50 @@ function blocPersonnalisation() {
         <p class="mono" style="margin:12px 0 6px">Modules</p><div class="drapeaux"><label><input type="checkbox" data-rg-module="prospection" ${m.prospection ? 'checked' : ''}> Prospection (page À contacter)</label><label><input type="checkbox" data-rg-module="appels" ${m.appels ? 'checked' : ''}> Journal des appels</label><label><input type="checkbox" data-rg-module="suiviProjet" ${m.suiviProjet ? 'checked' : ''}> Suivi de projet (maquette, retouches, hébergement)</label></div></div>
     </div></section>`;
 }
-function majReglages(f) { D.reglages = nettoyerReglages(D.reglages || {}) || {}; f(D.reglages); D.reglages = nettoyerReglages(D.reglages); sauver(); route(); toast('Réglage enregistré'); }
+function majReglages(f) { D.reglages = nettoyerReglages(D.reglages || {}) || {}; f(D.reglages); D.reglages = nettoyerReglages(D.reglages); sauver(); routeApresFocus(); toast('Réglage enregistré'); }
+/* Rendu après une modification de champ : on attend que le focus ait rejoint le champ suivant (Tab),
+   sinon le nouveau rendu le jette sur la page et la frappe suivante déclenche les raccourcis (« n »). */
+function routeApresFocus() { clearTimeout(routeApresFocus.t); routeApresFocus.t = setTimeout(route, 0); }
 vReglages.apres = () => {
   const etp = r => confEtapesEcrire(r);
-  document.querySelectorAll('[data-rg-etape]').forEach(el => el.addEventListener('change', () => majReglages(r => { const k = el.dataset.rgEtape, v = el.value.trim(); if (k.startsWith('p-')) { const x = etp(r).perso.find(y => y.cle === k); if (x && v) x.nom = v; } else if (v) etp(r).noms[k] = v; else delete etp(r).noms[k]; })));
-  document.querySelectorAll('[data-rg-cacher]').forEach(el => el.addEventListener('change', () => majReglages(r => { const k = el.dataset.rgCacher, e = etp(r), c = new Set(e.cachees || []); el.checked ? c.add(k) : c.delete(k); e.cachees = [...c]; })));
+  document.querySelectorAll('[data-rg-etape]').forEach(el => el.addEventListener('change', () => { const k = el.dataset.rgEtape, v = el.value.trim(), { toutes } = etapesDe(D.reglages || {}), ici = toutes.find(x => x[0] === k), base = ETAPES_BASE.find(x => x[0] === k);
+    /* Nom vidé : une étape ajoutée garde le sien (on le dit), une étape d'origine reprend son nom d'origine. Nom déjà pris : refusé. */
+    if (!v && k.startsWith('p-')) { el.value = ici ? ici[1] : ''; toast('Une étape a besoin d’un nom : rien n’a changé'); return; }
+    const nomFinal = v || (base ? base[1] : '');
+    if (toutes.some(x => x[0] !== k && sansAccents(x[1]) === sansAccents(nomFinal))) { el.value = ici ? ici[1] : ''; toast('« ' + nomFinal + ' » est déjà le nom d’une autre étape : choisis-en un autre'); return; }
+    if (ici && ici[1] === nomFinal) { el.value = nomFinal; return; }
+    majReglages(r => { if (k.startsWith('p-')) { const x = etp(r).perso.find(y => y.cle === k); if (x) x.nom = v; } else if (v) etp(r).noms[k] = v; else delete etp(r).noms[k]; });
+    toast(v ? 'Étape renommée : ' + nomFinal : 'Nom d’origine remis : ' + nomFinal); }));
+  document.querySelectorAll('[data-rg-cacher]').forEach(el => el.addEventListener('change', () => { const k0 = el.dataset.rgCacher, n0 = D.contacts.filter(c => c.etape === k0 && pipelineDe(c) === pipelineActif()).length;
+    majReglages(r => { const k = el.dataset.rgCacher, e = etp(r), c = new Set(e.cachees || []); el.checked ? c.add(k) : c.delete(k); e.cachees = [...c]; });
+    /* Étape occupée : masquée, mais affichée tant que des contacts y sont (sinon ils deviendraient invisibles). */
+    toast(el.checked && n0 ? 'Étape masquée, mais encore affichée : ' + n0 + ' contact' + (n0 > 1 ? 's y sont' : ' y est') + '. Elle disparaîtra quand elle sera vide.' : el.checked ? 'Étape masquée' : 'Étape de nouveau affichée'); }));
   document.querySelectorAll('[data-rg-suppr-etape]').forEach(el => el.addEventListener('click', () => { const k = el.dataset.rgSupprEtape, pa = pipelineActif(), n = D.contacts.filter(c => c.etape === k && pipelineDe(c) === pa).length;
-    if (n && !confirm(n + ' contact' + (n > 1 ? 's sont' : ' est') + ' à cette étape. Ils passeront à l’étape précédente. Supprimer ?')) return;
     const { toutes } = etapesDe(D.reglages), i = toutes.findIndex(x => x[0] === k), prec = i > 0 ? toutes[i - 1][0] : 'nouveau';
-    D.contacts.filter(c => c.etape === k && pipelineDe(c) === pa).forEach(c => { c.etape = prec.startsWith('p-') ? 'nouveau' : prec; });
-    majReglages(r => { const e = etp(r); e.perso = (e.perso || []).filter(x => x.cle !== k); }); }));
+    /* Règles d'automatisation actives qui visent cette étape : automatisations.js les éteint (« à revoir ») dès qu'elle disparaît. */
+    const regles = (D.automatisations || []).filter(x => x && x.active && (['vers', 'depuis', 'etape'].some(p => (x.declencheur || {})[p] === k) || (x.conditions || []).some(y => y && y.champ === 'etape' && y.valeur === k) || (x.actions || []).some(y => y && y.type === 'etape' && y.etape === k)));
+    const txtR = regles.length ? (regles.length > 1 ? regles.length + ' règles d’automatisation visent' : 'La règle d’automatisation « ' + (regles[0].nom || 'sans nom') + ' » vise') + ' cette étape : ' + (regles.length > 1 ? 'elles seront éteintes' : 'elle sera éteinte') + ', à revoir dans Automatisations.\n' : '';
+    if ((n || regles.length) && !confirm((n ? n + ' contact' + (n > 1 ? 's sont' : ' est') + ' à cette étape. ' + (n > 1 ? 'Ils passeront' : 'Il passera') + ' à l’étape précédente (« ' + nomEtapeBrut(prec) + ' »).\n' : '') + txtR + 'Supprimer l’étape « ' + nomEtapeBrut(k) + ' » ?')) return;
+    /* Vers la vraie étape précédente (ajoutée ou non), avec sa ligne d'historique et ses automatismes. */
+    D.contacts.filter(c => c.etape === k && pipelineDe(c) === pa).forEach(c => changerEtape(c, prec, true, true));
+    majReglages(r => { const e = etp(r), sup = (e.perso || []).find(x => x.cle === k); e.perso = (e.perso || []).filter(x => x.cle !== k).map(x => x.apres === k ? { ...x, apres: (sup && sup.apres) || 'rdv' } : x); });
+    toast('Étape supprimée' + (regles.length ? ' · ' + regles.length + ' règle' + (regles.length > 1 ? 's' : '') + ' d’automatisation éteinte' + (regles.length > 1 ? 's' : '') : '')); }));
+  /* Réordonner : l'ordre complet du pipeline actif est enregistré dans SA configuration (`ordre`). */
+  document.querySelectorAll('[data-rg-monter],[data-rg-descendre]').forEach(el => el.addEventListener('click', () => {
+    const k = el.dataset.rgMonter || el.dataset.rgDescendre, sens = el.dataset.rgMonter ? -1 : 1;
+    const { toutes } = etapesDe(D.reglages || {}), i = toutes.findIndex(x => x[0] === k), j = i + sens;
+    if (i < 0 || j < 0 || j >= toutes.length || zoneEtape(toutes, i) !== zoneEtape(toutes, j)) return;
+    const cles = toutes.map(x => x[0]); [cles[i], cles[j]] = [cles[j], cles[i]];
+    majReglages(r => { etp(r).ordre = cles.filter(x => x !== 'perdu'); });
+    toast('« ' + toutes[i][1] + ' » ' + (sens < 0 ? 'monte' : 'descend') + ' d’un cran');
+    /* Après le nouveau rendu : le focus reste sur la flèche, ou passe sur l'autre si celle-ci est désormais désactivée. */
+    setTimeout(() => { const q = s => document.querySelector('[data-rg-' + s + '="' + CSS.escape(k) + '"]'), b = q(sens < 0 ? 'monter' : 'descendre'), o = q(sens < 0 ? 'descendre' : 'monter');
+      const cible = b && !b.disabled ? b : o; if (cible) cible.focus({ preventScroll: true }); }, 0);
+  }));
   const aj = $('[data-rg-ajout-etape]'); if (aj) aj.addEventListener('click', () => { const nom = $('[data-rg-nouvelle]').value.trim(); if (!nom) { toast('Écris le nom de l’étape'); return; }
-    majReglages(r => { const e = etp(r); e.perso = [...(e.perso || []), { cle: 'p-' + uid().slice(0, 8), nom, apres: $('[data-rg-apres]').value }]; }); });
+    if ((confEtapes(D.reglages || {}).perso || []).length >= 10) { toast('10 étapes ajoutées au plus dans ce pipeline'); return; }
+    if (etapesDe(D.reglages || {}).toutes.some(x => sansAccents(x[1]) === sansAccents(nom))) { toast('« ' + nom + ' » est déjà le nom d’une autre étape : choisis-en un autre'); return; }
+    majReglages(r => { const e = etp(r); e.perso = [...(e.perso || []), { cle: 'p-' + uid().slice(0, 8), nom, apres: $('[data-rg-apres]').value }]; }); toast('Étape ajoutée : ' + nom); });
   document.querySelectorAll('[data-pl-nom]').forEach(el => el.addEventListener('change', () => { const id = el.dataset.plNom, v = el.value.trim().slice(0, 40);
     if (!v) { toast('Le pipeline a besoin d’un nom'); el.value = nomPipeline(id === 'defaut' ? '' : id); return; }
     majReglages(r => { if (id === 'defaut') r.pipelineNom = v; else { const p = (r.pipelines || []).find(x => x.id === id); if (p) p.nom = v; } }); }));
@@ -1369,24 +1728,33 @@ vReglages.apres = () => {
     if (!confirm('Supprimer le pipeline « ' + nomPipeline(id) + ' » ?' + (dans.length ? '\nSes ' + dans.length + ' contact' + (dans.length > 1 ? 's repassent' : ' repasse') + ' dans « ' + nomPipeline('') + ' ». Aucun contact n’est supprimé.' : ''))) return;
     dans.forEach(c => changerPipeline(c, ''));
     majReglages(r => { r.pipelines = (r.pipelines || []).filter(x => x.id !== id); if (r.pipelineActif === id) delete r.pipelineActif; }); }));
-  document.querySelectorAll('[data-rg-champ-nom]').forEach(el => el.addEventListener('change', () => majReglages(r => { const f = (r.champs || []).find(x => x.cle === el.dataset.rgChampNom); if (f && el.value.trim()) f.nom = el.value.trim(); })));
-  document.querySelectorAll('[data-rg-champ-type]').forEach(el => el.addEventListener('change', () => majReglages(r => { const f = (r.champs || []).find(x => x.cle === el.dataset.rgChampType); if (f) { f.type = el.value; if (f.type !== 'liste') delete f.options; } })));
+  /* Deux champs du même nom (accents et majuscules ignorés) se confondraient dans la fiche, l'import et l'export : refusé. */
+  const nomChampPris = (nom, sauf) => champsPerso().some(x => x.cle !== sauf && sansAccents(x.nom) === sansAccents(nom));
+  document.querySelectorAll('[data-rg-champ-nom]').forEach(el => el.addEventListener('change', () => { const k = el.dataset.rgChampNom, f0 = champsPerso().find(x => x.cle === k), v = el.value.trim().slice(0, 40);
+    if (!f0) return;
+    if (!v) { toast('Le champ a besoin d’un nom'); el.value = f0.nom; return; }
+    if (nomChampPris(v, k)) { toast('Un champ « ' + v + ' » existe déjà : choisis un autre nom'); el.value = f0.nom; return; }
+    majReglages(r => { const f = (r.champs || []).find(x => x.cle === k); if (f) f.nom = v; }); }));
+  document.querySelectorAll('[data-rg-champ-type]').forEach(el => el.addEventListener('change', () => { const k = el.dataset.rgChampType, f0 = champsPerso().find(x => x.cle === k), o = (f0 && f0.options) || [];
+    if (f0 && f0.type === 'liste' && el.value !== 'liste' && o.length && !confirm('Passer « ' + f0.nom + ' » en « ' + ((TYPES_CHAMP.find(([t]) => t === el.value) || [])[1] || el.value) + ' » efface ses ' + o.length + ' choix (' + o.slice(0, 5).join(', ') + (o.length > 5 ? '…' : '') + ').\nLes valeurs déjà saisies dans les fiches sont gardées. Continuer ?')) { el.value = 'liste'; return; }
+    majReglages(r => { const f = (r.champs || []).find(x => x.cle === k); if (f) { f.type = el.value; if (f.type !== 'liste') delete f.options; } }); }));
   document.querySelectorAll('[data-rg-champ-options]').forEach(el => el.addEventListener('change', () => majReglages(r => { const f = (r.champs || []).find(x => x.cle === el.dataset.rgChampOptions); if (f) f.options = el.value.split(',').map(x => x.trim()).filter(Boolean); })));
   document.querySelectorAll('[data-rg-champ-suppr]').forEach(el => el.addEventListener('click', () => { const k = el.dataset.rgChampSuppr, nb = D.contacts.filter(c => valPerso(c, k) !== undefined).length;
     if (!confirm('Retirer ce champ de la fiche ?' + (nb ? '\n' + nb + ' contact' + (nb > 1 ? 's ont' : ' a') + ' une valeur : elle est gardée dans les données mais ne sera plus affichée.' : ''))) return;
     majReglages(r => { r.champs = (r.champs || []).filter(x => x.cle !== k); }); }));
   const ajc = $('[data-rg-champ-ajout]'); if (ajc) ajc.addEventListener('click', () => { const nom = $('[data-rg-champ-nouveau]').value.trim(); if (!nom) { toast('Écris le nom du champ'); return; }
+    if (nomChampPris(nom)) { toast('Un champ « ' + nom + ' » existe déjà'); return; }
     majReglages(r => { r.champs = [...(r.champs || []), { cle: 'f-' + uid().slice(0, 8), nom, type: $('[data-rg-champ-nouveau-type]').value }]; }); });
   const so = $('[data-rg-sources]'); if (so) so.addEventListener('change', () => majReglages(r => { r.sources = so.value.split('\n').map(x => x.trim()).filter(Boolean); if (!r.sources.length) delete r.sources; }));
-  document.querySelectorAll('[data-rg-devise]').forEach(el => el.addEventListener('change', () => majReglages(r => { const l = new Set(DEVISES); el.checked ? l.add(el.dataset.rgDevise) : l.delete(el.dataset.rgDevise); if (!l.size) { toast('Garde au moins une devise'); l.add(el.dataset.rgDevise); } r.devises = [...l]; })));
+  document.querySelectorAll('[data-rg-devise]').forEach(el => el.addEventListener('change', () => !el.checked && el.dataset.rgDevise === deviseDefaut() ? (el.checked = true, toast(el.dataset.rgDevise + ' est ta devise principale : choisis-en une autre dans « Devise principale » avant de la retirer')) : majReglages(r => { const l = new Set(DEVISES); el.checked ? l.add(el.dataset.rgDevise) : l.delete(el.dataset.rgDevise); if (!l.size) { toast('Garde au moins une devise'); l.add(el.dataset.rgDevise); } r.devises = [...l]; })));
   document.querySelectorAll('[data-rg-module]').forEach(el => el.addEventListener('change', () => majReglages(r => { r.modules = { ...modules(), [el.dataset.rgModule]: el.checked }; })));
-  const co = $('[data-rg-couleur]'); if (co) co.addEventListener('change', () => { const v = co.value; if (contrasteSurNoir(v) < 4.5) { toast('Couleur trop sombre pour être lisible sur le fond noir : choisis-en une plus claire'); return; } majReglages(r => { r.identite = { ...(r.identite || {}), couleur: v }; }); });
+  const co = $('[data-rg-couleur]'); if (co) co.addEventListener('change', () => { const v = co.value; if (contrasteSurNoir(v) < 4.5) { co.value = ((D.reglages || {}).identite || {}).couleur || '#c6f432'; toast('Couleur trop sombre pour être lisible sur le fond noir : choisis-en une plus claire'); return; } majReglages(r => { r.identite = { ...(r.identite || {}), couleur: v }; }); });
   const cr = $('[data-rg-couleur-raz]'); if (cr) cr.addEventListener('click', () => majReglages(r => { if (r.identite) delete r.identite.couleur; }));
   const dd = $('[data-rg-devise-defaut]'); if (dd) dd.addEventListener('change', () => majReglages(r => { r.devise = dd.value; }));
   const db = $('[data-rg-doublon]'); if (db) db.addEventListener('change', () => majReglages(r => { if (db.value === 'tous') delete r.doublonCle; else r.doublonCle = db.value; }));
   const ac = $('[data-rg-acompte]'); if (ac) ac.addEventListener('change', () => majReglages(r => { r.acompte = Math.min(100, Math.max(0, Number(ac.value) || 0)); }));
   const en = $('[data-rg="entreprise"]'); if (en) en.addEventListener('change', () => majReglages(r => { r.identite = { ...(r.identite || {}), entreprise: en.value.trim() }; }));
-  const ap = $('[data-rg-appliquer]'); if (ap) ap.addEventListener('click', () => { const k = $('[data-rg-modele]').value; if (!confirm('Appliquer le modèle « ' + MODELES_METIER[k].nom + ' » ? Les noms d’étapes, les sources et les modules seront remplacés (tes contacts ne changent pas).')) return; appliquerModeleMetier(k); D.reglages = nettoyerReglages(D.reglages); sauver(); route(); toast('Modèle appliqué'); });
+  const ap = $('[data-rg-appliquer]'); if (ap) ap.addEventListener('click', () => { const k = $('[data-rg-modele]').value; if (!confirm('Appliquer le modèle « ' + MODELES_METIER[k].nom + ' » ? Les noms d’étapes, les sources et les modules seront remplacés' + (MODELES_METIER[k].acompte != null ? ', l’acompte par défaut passera à ' + MODELES_METIER[k].acompte + ' %' : '') + ', tes champs sur mesure sont gardés (tes contacts ne changent pas).')) return; appliquerModeleMetier(k); D.reglages = nettoyerReglages(D.reglages); sauver(); route(); toast('Modèle appliqué'); });
 };
 function vReglages() {
   const js = joursDepuisSauvegarde();
@@ -1429,19 +1797,32 @@ function modaleNouveau() {
     <label><span class="mono">Étape de départ</span><select class="champ" data-m="etape">${ETAPES.filter(([k]) => k !== 'perdu').map(([k, l]) => `<option value="${k}" ${k === 'nouveau' ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label><span class="mono">Instagram, e-mail ou téléphone</span><input class="champ" data-m="contact"></label>
     <label><span class="mono">Valeur estimée</span><div class="duo"><input class="champ" type="number" min="0" step="100" data-m="valeur"><select class="champ" data-m="devise">${DEVISES.map(d => `<option ${d === deviseDefaut() ? 'selected' : ''}>${d}</option>`).join('')}</select></div></label>
+    ${champsPerso().map(f => champPersoHTML(null, f).replace(/data-perso=/g, 'data-m-perso=')).join('')}
     <label><span class="mono">Note (facultatif)</span><textarea class="champ" data-m="notes" style="min-height:60px"></textarea></label></div>
     <div class="actions"><button class="btn" data-fermer>Annuler</button><button class="btn btn--lime" data-creer>Créer</button></div>`;
   $('#voile').hidden = false; $('[data-m="nom"]').focus();
 }
 function creerDepuisModale() {
+  if (lectureSeule()) { $('#voile').hidden = true; toast('Rôle lecture seule : création désactivée'); return; }
   const v = k => $(`[data-m="${k}"]`).value.trim();
   if (!v('nom')) { toast('Le nom est obligatoire'); return; }
   const brut = v('contact'), c = { id: uid(), nom: v('nom'), entreprise: v('entreprise'), metier: modules().prospection ? v('metier') : '', source: v('source'), pays: paysPropre(v('pays')), ville: v('ville'), villeCourte: v('ville'), etape: v('etape') || 'nouveau', valeur: Math.max(0, Number(v('valeur')) || 0), devise: v('devise'), tags: [], email: '', telephone: '', instagram: '', notes: v('notes'), cree: Date.now(), maj: Date.now(), accord: false, desinscrit: false, alcool: false };
-  if (brut.includes('@') && brut.includes('.') && !brut.startsWith('@')) c.email = brut; else if (/^[+\d][\d\s.-]{6,}$/.test(brut)) c.telephone = brut; else c.instagram = brut;
+  /* Rangement : e-mail, téléphone (« (0522) 12-34-56 » compris), site, sinon Instagram ; ce qui ne ressemble à rien va dans la note. */
+  if (brut.includes('@') && brut.includes('.') && !brut.startsWith('@') && !/instagram\.com/i.test(brut)) c.email = brut;
+  else if (/^[+(\d][\d\s().\/-]{6,}$/.test(brut) && brut.replace(/\D/g, '').length >= 7) c.telephone = brut;
+  else if (brut.startsWith('@') || /instagram\.com\//i.test(brut) || (/^[A-Za-z0-9._]{2,30}$/.test(brut) && !/\.[a-z]{2,}$/i.test(brut))) c.instagram = brut;
+  else if (/^(https?:\/\/|www\.)|^[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(brut)) c.site = brut;
+  else if (brut) c.notes = (c.notes ? c.notes + '\n' : '') + 'Contact : ' + brut;
+  /* Champs sur mesure remplis dans la fenêtre : mêmes règles que dans la fiche. */
+  const pp = {}; for (const el of document.querySelectorAll('#modale [data-m-perso]')) { const f = champsPerso().find(x => x.cle === el.dataset.mPerso); if (!f) continue;
+    const brut = el.value, v = f.type === 'case' ? (brut === '' ? '' : brut === '1') : f.type === 'nombre' ? (brut.trim() === '' ? '' : Number(brut)) : brut.trim();
+    if (f.type === 'nombre' && v !== '' && !Number.isFinite(v)) { toast(f.nom + ' : valeur non numérique'); el.focus(); return; }
+    if (v !== '') pp[f.cle] = v; }
+  if (Object.keys(pp).length) c.perso = pp;
   if (estDesinscrit(c)) { toast('Attention : ce contact figure dans les désinscrits'); c.desinscrit = true; }
   const kc = clesDoublon(c), dbl = kc.length && D.contacts.find(x => correspond(indexCles(clesDoublon(x)), kc));
   if (dbl && !confirm('Ce contact existe peut-être déjà : ' + nomContact(dbl) + '. Le créer quand même ?')) { $('#voile').hidden = true; location.hash = '#/contact/' + dbl.id; return; }
-  D.contacts.push(c); journal(c.id, 'creation', 'Contact créé · source ' + c.source); if (c.etape !== 'nouveau') journal(c.id, 'etape', 'Étape de départ : ' + nomEtape(c.etape)); CRM.emit('contact-cree', { c, origine: 'manuel' }); sauver();
+  D.contacts.push(c); journal(c.id, 'creation', 'Contact créé · source ' + c.source); if (c.etape !== 'nouveau') journal(c.id, 'etape', 'Étape de départ : ' + nomEtapeBrut(c.etape, pipelineDe(c))); CRM.emit('contact-cree', { c, origine: 'manuel' }); sauver();
   $('#voile').hidden = true; location.hash = '#/contact/' + c.id;
 }
 /* Une même personne s'écrit de plusieurs façons : @compte ou URL Instagram, e-mail en majuscules, téléphone avec ou sans indicatif.
@@ -1507,8 +1888,8 @@ function lireMontant(x) {
   else if (p >= 0 && (/\.\d{3}(\.\d{3})+$/.test(s) || (/\.\d{3}$/.test(s) && s.indexOf('.') === p && s.length > 4))) s = s.replace(/\./g, '');
   const n = Number(s); return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
 }
-function importer(txt) {
-  const l = lireCSV(txt.replace(/^﻿/, '').replace(/\u0000/g, '')); if (l.length < 2) { toast('Fichier vide'); return; }
+function importer(txt, rendre) {   /* rendre : import-fichiers.js reçoit la correspondance devinée au lieu de la fenêtre */
+  const l = Array.isArray(txt) ? txt : lireCSV(txt.replace(/^﻿/, '').replace(/\u0000/g, '')); if (!l.length || (l.length < 2 && typeof rendre === 'function')) { toast('Fichier vide'); return; }
   const h = l[0].map(x => x.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''));
   const mots = x => x.split(/[^a-z0-9]+/).filter(Boolean);
   /* Noms longs : contenus dans l'en-tête ; noms courts (ig, tel, nom) : mot entier, pour qu'« Origine » ne soit pas lu comme Instagram. */
@@ -1517,12 +1898,28 @@ function importer(txt) {
   const i = {};
   [['mail', ['email', 'mail', 'courriel']], ['ig', ['instagram', 'ig']], ['tel', ['telephone', 'phone', 'mobile', 'whatsapp', 'tel', 'portable']], ['ent', ['entreprise', 'company', 'commerce', 'business', 'societe', 'enseigne', 'organization', 'organisation', 'account name', 'raison sociale']],
    ['pays', ['pays', 'country']], ['ville', ['ville', 'city']], ['src', ['source']], ['etape', ['etape', 'stage', 'statut']], ['devise', ['devise', 'currency']],
-   ['tags', ['tags', 'tag']], ['metier', ['metier', 'secteur', 'categorie']], ['site', ['website', 'site', 'web']], ['notes', ['notes', 'note', 'description', 'commentaire', 'remarque']], ['desinscrit', ['desinscrit', 'unsubscribed']], ['alcool', ['alcool']], ['prenom', ['prenom', 'first name', 'given name', 'firstname']], ['famille', ['nom de famille', 'last name', 'family name', 'surname', 'lastname']], ['nom', ['nom', 'name', 'contact']]]
+   ['tags', ['tags', 'tag']], ['metier', ['metier', 'secteur', 'categorie']], ['site', ['website', 'site', 'web']], ['notes', ['notes', 'note', 'description', 'commentaire', 'remarque']], ['desinscrit', ['desinscrit', 'unsubscribed']], ['alcool', ['alcool']], ['prenom', ['prenom', 'first name', 'given name', 'firstname']], ['famille', ['nom de famille', 'last name', 'family name', 'surname', 'lastname']], ['nom', ['nom', 'name']]]
     .forEach(([k, n]) => i[k] = col(...n));
+  /* « Contact » seul désigne le nom ; « Date de contact » ou « Contact pris le » n'en sont pas. */
+  if (!(i.nom >= 0)) { const k = h.findIndex((x, j) => !pris.has(j) && /^(contact|nom du contact|contact name|full name)$/.test(x.trim())); if (k >= 0) { pris.add(k); i.nom = k; } }
   i.valeur = h.findIndex((x, j) => !pris.has(j) && /^(valeur|value|montant|amount|valeur estimee|deal value)$/.test(x.trim()));
   if (i.valeur >= 0) pris.add(i.valeur);
   /* Colonnes des champs que le client a ajoutés lui-même : reconnues par leur nom exact, accents et casse ignorés. */
   const persoCols = champsPerso().map(f => { const k = h.findIndex((x, j) => !pris.has(j) && sansAccents(x) === sansAccents(f.nom)); if (k >= 0) pris.add(k); return { f, k }; }).filter(x => x.k >= 0);
+  if (typeof rendre === 'function') { rendre(l, i, persoCols); return; }
+  /* Fichier sans ligne de titres : la 1re ligne est déjà une personne. On demande, pour ne pas la perdre. */
+  const estMail = x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x), estTel = x => /^\+?[\d\s().\/-]{8,}$/.test(x) && x.replace(/\D/g, '').length >= 8,
+    estIg = x => /^@[\w.]{2,30}$/.test(x) || /instagram\.com\//i.test(x), estSite = x => /^(https?:\/\/|www\.)/i.test(x);
+  const t0 = l[0].map(x => String(x || '').trim());
+  if (t0.some(x => estMail(x) || estTel(x) || estIg(x) || estSite(x)) && confirm('La première ligne du fichier ressemble à un contact (« ' + t0.filter(Boolean).slice(0, 3).join(' · ').slice(0, 80) + ' »), pas à des titres de colonnes.\n\nOK : l’importer comme un contact, puis choisir où va chaque colonne.\nAnnuler : la garder comme ligne de titres.')) {
+    const n = Math.max(...l.map(r => r.length)), ech = l.slice(0, 200), pris2 = new Set(), j0 = {};
+    const part = (j, f) => { const v = ech.map(r => String(r[j] || '').trim()).filter(Boolean); return v.length > 0 && v.filter(f).length / v.length >= 0.6; };
+    [['mail', estMail], ['tel', estTel], ['ig', estIg], ['site', estSite], ['nom', x => /\p{L}/u.test(x) && !/\d{3}/.test(x)]]
+      .forEach(([k, f]) => { for (let j = 0; j < n; j++) if (!pris2.has(j) && part(j, f)) { j0[k] = j; pris2.add(j); break; } });
+    modaleImport([[...Array(n)].map((_, j) => 'Colonne ' + (j + 1)), ...l], j0, []);
+    return;
+  }
+  if (l.length < 2) { toast('Fichier vide'); return; }
   modaleImport(l, i, persoCols);
 }
 /* Correspondance des colonnes : le client vérifie où va chaque colonne avant d'importer. */
@@ -1549,61 +1946,85 @@ function importerConfirme() {
   $('#voile').hidden = true; IMPORT_CSV = null;
   importerLignes(l, i, persoCols);
 }
-function importerLignes(l, i, persoCols) {
+/* opts (import-fichiers.js) : analyse = compter sans rien écrire ; source = source par défaut ; existants = index partagé par un lot. */
+function importerLignes(l, i, persoCols, opts) {
   const vrai = x => /^(1|oui|true|vrai|yes|x)$/i.test(String(x).trim());
   const etapeDe = x => { const v = sansAccents(x); const e = ETAPES.find(([k, lib]) => k === v || sansAccents(lib) === v); return e ? e[0] : 'a-contacter'; };
   const cleNom = c => 'nom:' + sansAccents(c.entreprise || c.nom || '');
-  const existants = indexCles(D.contacts.flatMap(c => { const k = clesDoublon(c); return k.length ? k : [cleNom(c)]; })), nouveaux = []; let doublons = 0, desins = 0, vides = 0;
-  l.slice(1).forEach(r => { const g = k => i[k] >= 0 ? (r[i[k]] || '').trim() : '';
+  /* Le nom et l'entreprise de chaque fiche sont indexés à part (« seul: ») : une ligne qui n'a QUE ce nom, sans e-mail, téléphone
+     ni Instagram, ne recrée pas une fiche déjà là avec un e-mail. Une ligne qui a un moyen de contact garde la règle de la clé choisie. */
+  const cleNomOk = c => [...new Set([c.entreprise, c.nom].map(x => sansAccents(x)).filter(Boolean))].map(x => 'seul:' + x);
+  const existants = (opts && opts.existants) || indexCles(D.contacts.flatMap(c => { const k = clesDoublon(c); return [...(k.length ? k : [cleNom(c)]), ...cleNomOk(c)]; })), nouveaux = []; let doublons = 0, desins = 0, vides = 0;
+  /* Notre propre export protège « + - = @ » d'une apostrophe (anti-formule) : on la retire en le relisant. */
+  const sansProtection = x => /^'[=+\-@\t]/.test(x) ? x.slice(1) : x;
+  /* Date française (12/06/2027) → 2027-06-12, le format du champ Date. */
+  const dateIso = x => { const m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/.exec(x); return m && +m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31 ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : x; };
+  const SOURCES_EN = { website: 'Site', web: 'Site', referral: 'Recommandation', recommandation: 'Recommandation', facebook: 'Pub Meta', meta: 'Pub Meta', ads: 'Pub Meta', phone: 'Appel', call: 'Appel', email: 'Prospection mail', instagram: 'Instagram', whatsapp: 'WhatsApp' };
+  l.slice(1).forEach(r => { const g = k => i[k] >= 0 ? sansProtection((r[i[k]] || '').trim()) : '';
     const ville = g('ville'), devise = g('devise').toUpperCase(), metier = g('metier');
     const pf = [g('prenom'), g('famille')].filter(Boolean).join(' '), nomCol = g('nom');
     const c = { id: uid(), nom: (pf && nomCol && sansAccents(nomCol).includes(sansAccents(pf)) ? nomCol : pf) || nomCol || g('ent') || 'Sans nom', entreprise: g('ent'), email: g('mail'), telephone: g('tel'), instagram: g('ig'), pays: paysPropre(g('pays')), ville, villeCourte: ville,
-      site: g('site'), metier: metier ? (listeMetiers().find(m => sansAccents(m) === sansAccents(metier)) || metier) : '', source: SOURCES.find(s2 => sansAccents(s2) === sansAccents(g('src'))) || ({ website: 'Site', web: 'Site', referral: 'Recommandation', recommandation: 'Recommandation', facebook: 'Pub Meta', meta: 'Pub Meta', ads: 'Pub Meta', phone: 'Appel', call: 'Appel', email: 'Prospection mail', instagram: 'Instagram', whatsapp: 'WhatsApp' })[sansAccents(g('src'))] || 'Prospection',
-      etape: etapeDe(g('etape')), valeur: Math.max(0, lireMontant(g('valeur'))), devise: DEVISES.includes(devise) ? devise : deviseDefaut(),
+      site: g('site'), metier: metier ? (listeMetiers().find(m => sansAccents(m) === sansAccents(metier)) || metier) : '', source: SOURCES.find(s2 => sansAccents(s2) === sansAccents(g('src'))) || SOURCES_EN[sansAccents(g('src'))] || g('src').replace(/[<>\u0000-\u001f]/g, '').slice(0, 40) || (opts && opts.source) || 'Prospection',
+      etape: etapeDe(g('etape')), valeur: Math.max(0, lireMontant(g('valeur'))), devise: /^[A-Z]{3}$/.test(devise) ? devise : deviseDefaut(),
       tags: [...new Set([...g('tags').split(/[,;|]/).map(x => x.trim()).filter(Boolean), 'import'])], notes: g('notes'), cree: Date.now(), maj: Date.now(), accord: false, desinscrit: vrai(g('desinscrit')), alcool: vrai(g('alcool')) };
     if (persoCols.length) { const pp = {};
-      persoCols.forEach(({ f, k }) => { const brut = (r[k] || '').trim(); if (!brut) return;
-        pp[f.cle] = f.type === 'nombre' ? lireMontant(brut) : f.type === 'case' ? vrai(brut) : brut.slice(0, f.type === 'zone' ? 5000 : 300); });
+      persoCols.forEach(({ f, k }) => { const brut = sansProtection((r[k] || '').trim()); if (!brut) return;
+        pp[f.cle] = f.type === 'nombre' ? lireMontant(brut) : f.type === 'case' ? vrai(brut) : f.type === 'date' ? dateIso(brut) : brut.slice(0, f.type === 'zone' ? 5000 : 300); });
       if (Object.keys(pp).length) c.perso = pp; }
     if (!g('nom') && !g('prenom') && !g('famille') && !c.entreprise && !c.email && !c.telephone && !c.instagram) { vides++; return; }
     if (estDesinscrit(c)) { desins++; return; }
     const k0 = clesDoublon(c), cles = k0.length ? k0 : [cleNom(c)];
-    if (correspond(existants, cles)) { doublons++; return; }
-    indexCles(cles, existants); nouveaux.push(c); });
-  if (!nouveaux.length) { toast('Rien à importer' + (doublons ? ' · ' + doublons + ' déjà présents' : '') + (desins ? ' · ' + desins + ' désinscrits' : '')); return; }
-  if (!confirm(nouveaux.length + ' nouveaux contacts à importer' + (doublons ? '\n' + doublons + ' déjà présents (ignorés)' : '') + (desins ? '\n' + desins + ' désinscrits (ignorés)' : '') + '\nÉtape de départ : À contacter (sauf si le fichier a une colonne Étape).\n\nImporter ?')) return;
+    if (correspond(existants, !c.email && !c.telephone && !c.instagram ? [...cles, ...cleNomOk(c)] : cles)) { doublons++; return; }
+    indexCles([...new Set([...cles, ...cleNomOk(c)])], existants); nouveaux.push(c); });
+  if (opts && opts.analyse) return { nouveaux, doublons, desins, vides, existants };
+  const sansRien = vides ? vides + ' ligne' + (vides > 1 ? 's' : '') + ' sans nom ni moyen de contact' : '';
+  if (!nouveaux.length) { toast('Rien à importer' + (doublons ? ' · ' + doublons + ' déjà présents' : '') + (desins ? ' · ' + desins + ' désinscrits' : '') + (sansRien ? ' · ' + sansRien : '')); return; }
+  if (!confirm(nouveaux.length + ' nouveaux contacts à importer' + (doublons ? '\n' + doublons + ' déjà présents (ignorés)' : '') + (desins ? '\n' + desins + ' désinscrits (ignorés)' : '') + (sansRien ? '\n' + sansRien + ' (ignorée' + (vides > 1 ? 's' : '') + ')' : '') + '\nÉtape de départ : À contacter (sauf si le fichier a une colonne Étape).\n\nImporter ?')) return;
   nouveaux.forEach(c => { D.contacts.push(c); journal(c.id, 'creation', 'Importé depuis un CSV');
     if (c.desinscrit) { const dej = idxDesinscrits(); clesContact(c).forEach(k => { if (!correspond(dej, [k])) D.desinscrits.push(k); }); }
     if (ETAPES_CLIENT.includes(c.etape)) automatismes(c);
     CRM.emit('contact-cree', { c, origine: 'import' }); });
-  sauver(); toast(nouveaux.length + ' importés' + (doublons ? ' · ' + doublons + ' doublons ignorés' : '') + (desins ? ' · ' + desins + ' désinscrits ignorés' : '')); route();
+  sauver(); toast(nouveaux.length + ' importés' + (doublons ? ' · ' + doublons + ' doublons ignorés' : '') + (desins ? ' · ' + desins + ' désinscrits ignorés' : '') + (sansRien ? ' · ' + sansRien + ' ignorée' + (vides > 1 ? 's' : '') : '')); route();
 }
 function telecharger(nom, contenu, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([contenu], { type })); a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
-function exporterCSV() {
+function exporterCSV(depuisListe) {
   /* « alcool » n'est exporté que pour le propriétaire : la case est cachée aux clients, la colonne aussi. */
   const cols = ['nom', 'entreprise', 'etape', 'source', 'metier', 'ville', 'pays', 'valeur', 'devise', 'email', 'telephone', 'instagram', 'site', 'tags', 'notes', 'accord', 'desinscrit',
     ...(window.Compte && Compte.role !== 'proprietaire' ? [] : ['alcool'])];
   const perso = champsPerso();
-  const q = v => { let x = String(Array.isArray(v) ? v.join(', ') : v ?? ''); if (/^[=+\-@\t\r]/.test(x)) x = "'" + x; return '"' + x.replace(/"/g, '""') + '"'; };
-  telecharger(prefixeFichier() + '-contacts.csv', '﻿' + [[...cols, ...perso.map(f => f.nom)].map(q).join(';'), ...D.contacts.filter(visibleEquipe).map(c => [...cols.map(k => q(k === 'etape' ? nomEtape(c[k]) : c[k])), ...perso.map(f => q(texteValPerso(valPerso(c, f.cle))))].join(';'))].join('\n'), 'text/csv');
+  /* Anti-formule (Excel) : « = + - @ » en tête reçoit une apostrophe, sauf un numéro de téléphone (+33 6…) ou un @compte Instagram. */
+  const q = v => { let x = String(Array.isArray(v) ? v.join(', ') : v ?? ''); if (/^[=+\-@\t\r]/.test(x)) x = "'" + x;   /* « +33 6… » et « @compte » aussi : sans l'apostrophe, Excel les lit comme des formules (+ perdu, #NOM?) */ return '"' + x.replace(/"/g, '""') + '"'; };
+  /* Depuis la page Contacts filtrée, on exporte la liste filtrée (en entier), et on le dit. */
+  const filtre = !!depuisListe && (!memeFiltre(FC, {}) || !!FC.pipeline), liste = (filtre ? contactsFiltres() : D.contacts).filter(visibleEquipe);
+  telecharger(prefixeFichier() + '-contacts.csv', '﻿' + [[...cols, ...perso.map(f => f.nom)].map(q).join(';'), ...liste.map(c => [...cols.map(k => q(k === 'etape' ? nomEtapeBrut(c[k], pipelineDe(c)) : c[k])), ...perso.map(f => q(texteValPerso(valPerso(c, f.cle))))].join(';'))].join('\n'), 'text/csv');
+  toast(liste.length + ' contact' + (liste.length > 1 ? 's exportés' : ' exporté') + (filtre ? ' : la liste filtrée, pas tout le fichier' : ''));
 }
 
 /* ---------- événements globaux ---------- */
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-ag-jour],[data-modele-metier],[data-fpr-plus],[data-sel],[data-sel-tous],[data-tri],[data-plus],[data-lot-relance],[data-lot-suppr],[data-lot-vider],[data-message],[data-msg-copier],[data-msg-wa],[data-msg-mail],[data-mod-nouveau],[data-mod-edit],[data-mod-suppr],[data-mod-ok],[data-reporter],[data-suppr-tache],[data-sem],[data-nt-ok],[data-chercher],[data-renommer-metier],[data-supprimer-metier],[data-ajouter-metier],[data-fpr-raz],[data-fpr-etape],[data-marquer-contacte],[data-noter-appel],[data-appel-ok],[data-relance-demain],[data-nouveau],[data-coche],[data-ouvrir],[data-fermer],[data-creer],[data-export],[data-sauvegarde],[data-reinit],[data-desinscrits-ok],[data-recharger],[data-voir-etape],[data-cles],[data-vue],[data-vue-suppr],[data-vue-ajout],[data-vue-raz],[data-imp-ok],[data-export-journal],[data-journal-plus],[data-liste-plus]');
-  if (!t) { if (e.target.id === 'voile') $('#voile').hidden = true; return; }
+  if (!t) { if (e.target.id === 'voile') {
+    /* Un clic à côté de « Nouveau contact » ou « Noter un appel » ne jette pas la saisie sans demander. */
+    const saisi = [...$('#modale').querySelectorAll('[data-m]:not(select), [data-m-perso]:not(select), [data-a="note"], [data-a="suite"]')].some(x => x.value.trim());
+    if (saisi && ($('[data-creer]') || $('[data-appel-ok]')) && !confirm('Fermer sans enregistrer ? Ta saisie sera perdue.')) return;
+    $('#voile').hidden = true; } return; }
   if (t.dataset.sel) { e.stopPropagation(); FC.sel.has(t.dataset.sel) ? FC.sel.delete(t.dataset.sel) : FC.sel.add(t.dataset.sel); route(); }
-  else if (t.dataset.selTous !== undefined) { const v = contactsFiltres().slice(0, FC.limite); const tous = v.every(c => FC.sel.has(c.id)); v.forEach(c => tous ? FC.sel.delete(c.id) : FC.sel.add(c.id)); route(); }
+  else if (t.dataset.selTous !== undefined) { const v = contactsFiltres(), tous = v.length && v.every(c => FC.sel.has(c.id)); v.forEach(c => tous ? FC.sel.delete(c.id) : FC.sel.add(c.id)); route();
+    if (!tous && v.length > FC.limite) toast(v.length + ' contacts sélectionnés : tous ceux de la liste, même ceux pas encore affichés'); }
   else if (t.dataset.tri) { FC.sens = FC.tri === t.dataset.tri ? -FC.sens : (t.dataset.tri === 'nom' || t.dataset.tri === 'pays' ? 1 : -1); FC.tri = t.dataset.tri; route(); }
   else if (t.dataset.plus !== undefined) { const y = scrollY; FC.limite += 150; route(); scrollTo(0, y); }
-  else if (t.dataset.lotRelance !== undefined) { let n = 0, exclus = 0; [...FC.sel].forEach(id => { const c = contact(id); if (!c) return; if (estExclu(c)) { exclus++; return; } const dem = debutJour(Date.now()) + JOUR + 10 * 36e5, prevue = D.taches.find(x => x.contact === id && !x.fait && ['relance1', 'relance2', 'absent'].includes(familleAuto(x.auto)));
+  else if (t.dataset.lotRelance !== undefined) { let n = 0, exclus = 0; [...FC.sel].forEach(id => { const c = contact(id); if (!c) return; if (estExclu(c)) { exclus++; return; } const dem = debutJour(Date.now()) + JOUR + 10 * 36e5, prevue = D.taches.find(x => x.contact === id && !x.fait && (['relance1', 'relance2', 'absent'].includes(familleAuto(x.auto)) || sansAccents(x.titre) === sansAccents('Relancer ' + nomContact(c))));
       if (prevue) prevue.echeance = dem; else D.taches.push({ id: uid(), contact: id, titre: 'Relancer ' + nomContact(c), echeance: dem, fait: false, cree: Date.now() }); n++; }); sauver(); toast(n + ' relance' + (n > 1 ? 's' : '') + ' planifiée' + (n > 1 ? 's' : '') + ' demain' + (exclus ? ' · ' + exclus + ' exclue' + (exclus > 1 ? 's' : '') + ' (désinscrit ou alcool)' : '')); route(); }
-  else if (t.dataset.lotSuppr !== undefined) { const n = FC.sel.size; if (confirm('Supprimer définitivement ' + n + ' contact' + (n > 1 ? 's' : '') + ' et leur historique ?')) { const s = FC.sel; D.contacts = D.contacts.filter(c => !s.has(c.id)); D.taches = D.taches.filter(x => !s.has(x.contact)); D.evenements = D.evenements.filter(x => !s.has(x.contact)); D.appels = D.appels.filter(x => !s.has(x.contact)); FC.sel = new Set(); sauver(); toast(n + ' supprimé' + (n > 1 ? 's' : '')); route(); } }
+  else if (t.dataset.lotSuppr !== undefined) { const n = FC.sel.size; if (confirm('Supprimer ' + n + ' contact' + (n > 1 ? 's' : '') + ' et leur historique ?')) { const annuler = supprimerContacts([...FC.sel]); FC.sel = new Set(); sauver(); route();
+    toastAction(n + ' contact' + (n > 1 ? 's supprimés' : ' supprimé'), 'Annuler', () => { annuler(); sauver(); route(); toast('Suppression annulée : ' + n + ' contact' + (n > 1 ? 's' : '') + ' remis'); }); } }
   else if (t.dataset.lotVider !== undefined) { FC.sel = new Set(); route(); }
   else if (t.dataset.message) modaleMessage(t.dataset.message);
   else if (t.dataset.msgCopier && !/\[à compléter : |\{\w+\}/.test(($('[data-msg-texte]') || {}).value || '')) { navigator.clipboard.writeText($('[data-msg-texte]').value).then(() => toast('Message copié')).catch(() => toast('Copie impossible : sélectionne le texte')); noterMessage(contact(t.dataset.msgCopier), 'copié'); }
   else if ((t.dataset.msgWa || t.dataset.msgMail || t.dataset.msgCopier) && /\[à compléter : |\{\w+\}/.test(($('[data-msg-texte]') || {}).value || '')) { toast('Complète d’abord les passages [à compléter] du message'); }
-  else if (t.dataset.msgWa) { const c = contact(t.dataset.msgWa); window.open('https://wa.me/' + numeroWhatsApp(c) + '?text=' + encodeURIComponent($('[data-msg-texte]').value), '_blank', 'noopener'); noterMessage(c, 'WhatsApp'); $('#voile').hidden = true; route(); }
+  else if (t.dataset.msgWa) { const c = contact(t.dataset.msgWa), wa = numeroWhatsApp(c), txt = $('[data-msg-texte]').value.trim();
+    if (!wa) { toast('Numéro WhatsApp introuvable : vérifie le téléphone et le pays de la fiche'); return; }
+    if (!txt) { toast('Le message est vide'); return; }
+    window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(txt), '_blank', 'noopener'); noterMessage(c, 'WhatsApp'); $('#voile').hidden = true; route(); }
   else if (t.dataset.msgMail) { const c = contact(t.dataset.msgMail); location.href = 'mailto:' + encodeURIComponent(c.email) + '?subject=' + encodeURIComponent((D.modeles[+$('[data-msg-modele]').value] || {}).titre || '') + '&body=' + encodeURIComponent($('[data-msg-texte]').value); noterMessage(c, 'e-mail'); $('#voile').hidden = true; route(); }
   else if (t.dataset.modNouveau !== undefined) modaleModele('');
   else if (t.dataset.impOk !== undefined) importerConfirme();
@@ -1612,9 +2033,11 @@ document.addEventListener('click', e => {
   else if (t.dataset.listePlus) { const k = t.dataset.listePlus; if (FL[k] === undefined) return; const y = scrollY; FL[k] += pasL(k); route(); scrollTo(0, y); }
   else if (t.dataset.vueSuppr !== undefined) { const j = +t.dataset.vueSuppr, v = vuesEnr()[j]; if (v && confirm('Supprimer la liste « ' + v.nom + ' » ? Les contacts ne sont pas touchés.')) majReglages(r => { r.vues = vuesEnr().filter((x, k) => k !== j); if (!r.vues.length) delete r.vues; }); }
   else if (t.dataset.vueAjout !== undefined) { if (vuesEnr().length >= 20) { toast('20 listes au maximum'); return; }
-    const nom = (prompt('Nom de cette liste ? (ex. Clients Casablanca)', '') || '').trim(); if (!nom) return;
+    const nom = (prompt('Nom de cette liste ? (ex. Clients Casablanca)', '') || '').trim().slice(0, 40); if (!nom) return;
+    const meme = v2 => sansAccents(v2.nom) === sansAccents(nom);
+    if (vuesEnr().some(meme) && !confirm('Une liste « ' + nom + ' » existe déjà. La remplacer par ce filtre ?')) return;
     const f = { q: FC.q, etape: FC.etape, metier: FC.metier, pays: FC.pays, source: FC.source, cles: FC.cles };
-    majReglages(r => { r.vues = [...vuesEnr().filter(v2 => v2.nom !== nom), { nom, f }]; }); }
+    majReglages(r => { r.vues = [...vuesEnr().filter(v2 => !meme(v2)), { nom, f }]; }); }
   else if (t.dataset.vueRaz !== undefined) { Object.assign(FC, { q: '', etape: '', metier: '', pays: '', source: '', cles: false, limite: 150 }); route(); }
   else if (t.dataset.vue !== undefined) { const v = vuesEnr()[+t.dataset.vue]; if (!v) return;
     const f = v.f || {}; Object.assign(FC, { q: f.q || '', etape: f.etape || '', metier: f.metier || '', pays: f.pays || '', source: f.source || '', cles: !!f.cles, limite: 150 }); route(); }
@@ -1628,7 +2051,7 @@ document.addEventListener('click', e => {
     sauver(); toastAction('Tâche supprimée', 'Annuler', () => { D.taches.push(x); if (c && c.projet) c.projet.autosSupprimees = (c.projet.autosSupprimees || []).filter(f => f !== famRef); sauver(); route(); }); route(); }
   else if (t.dataset.agJour) { const d = $('[data-nt="date"]'), ti = $('[data-nt="titre"]'); if (d) d.value = t.dataset.agJour; if (ti) { ti.focus(); ti.scrollIntoView({ block: 'center', behavior: 'smooth' }); } toast('Tâche pour le ' + fmtDate(enMs(t.dataset.agJour)) + ' : écris-la puis Ajouter'); }
   else if (t.dataset.sem !== undefined) { FAG.decalage = t.dataset.sem === '0' ? 0 : FAG.decalage + Number(t.dataset.sem); route(); }
-  else if (t.dataset.ntOk !== undefined) { const v = k => $(`[data-nt="${k}"]`).value.trim(); if (!v('titre')) { toast('Écris la tâche'); return; } const c = v('contact') ? D.contacts.find(x => nomContact(x).toLowerCase() === v('contact').toLowerCase()) : null; if (v('contact') && !c) { toast('Client introuvable : choisis-le dans la liste'); return; } D.taches.push({ id: uid(), contact: c ? c.id : null, titre: v('titre'), echeance: v('date') ? enMs(v('date')) : Date.now(), fait: false, cree: Date.now() }); if (c) journal(c.id, 'tache', 'Tâche ajoutée : ' + v('titre')); sauver(); toast('Tâche ajoutée'); route(); }
+  else if (t.dataset.ntOk !== undefined) { const v = k => $(`[data-nt="${k}"]`).value.trim(); if (!v('titre')) { toast('Écris la tâche'); return; } const trouve = contactParSaisie(v('contact')), c = trouve.c; if (v('contact') && !c) { toast(trouve.ambigu ? 'Plusieurs clients portent ce nom : choisis-le dans la liste' : 'Client introuvable : choisis-le dans la liste'); return; } const titreNt = v('titre'); $('[data-nt="titre"]').value = ''; D.taches.push({ id: uid(), contact: c ? c.id : null, titre: titreNt, echeance: v('date') ? enMs(v('date')) : Date.now(), fait: false, cree: Date.now() }); if (c) journal(c.id, 'tache', 'Tâche ajoutée : ' + titreNt); sauver(); toast('Tâche ajoutée'); route(); }
   else if (t.dataset.fprPlus !== undefined) { const y = scrollY; FPR.limite += 100; route(); scrollTo(0, y); }
   else if (t.dataset.chercher !== undefined) modaleRecherche();
   else if (t.dataset.modeleMetier) { appliquerModeleMetier(t.dataset.modeleMetier); D.reglages = nettoyerReglages(D.reglages); sauver(); route(); toast('CRM adapté : ' + MODELES_METIER[t.dataset.modeleMetier].nom); }
@@ -1640,17 +2063,23 @@ document.addEventListener('click', e => {
   else if (t.dataset.marquerContacte) { const c = contact(t.dataset.marquerContacte); changerEtape(c, 'contacte'); route(); }
   else if (t.dataset.noterAppel !== undefined) modaleAppel(t.dataset.noterAppel);
   else if (t.dataset.appelOk !== undefined) enregistrerAppel();
-  else if (t.dataset.relanceDemain) { const c = contact(t.dataset.relanceDemain); if (estExclu(c)) { toast(raisonExclusion(c)); return; } const dem = debutJour(Date.now()) + JOUR + 10 * 36e5, prevue = D.taches.find(x => x.contact === c.id && !x.fait && ['relance1', 'relance2', 'absent'].includes(familleAuto(x.auto)));
+  else if (t.dataset.relanceDemain) { const c = contact(t.dataset.relanceDemain); if (estExclu(c)) { toast(raisonExclusion(c)); return; } const dem = debutJour(Date.now()) + JOUR + 10 * 36e5, prevue = D.taches.find(x => x.contact === c.id && !x.fait && (['relance1', 'relance2', 'absent'].includes(familleAuto(x.auto)) || sansAccents(x.titre) === sansAccents('Relancer ' + nomContact(c))));
     if (prevue) { prevue.echeance = dem; journal(c.id, 'tache', 'Relance déjà prévue mise à demain : ' + prevue.titre); }
     else { D.taches.push({ id: uid(), contact: c.id, titre: 'Relancer ' + nomContact(c), echeance: dem, fait: false, cree: Date.now() }); journal(c.id, 'tache', 'Relance planifiée pour demain'); } sauver(); toast('Relance planifiée demain'); route(); }
   else if (t.dataset.nouveau !== undefined) modaleNouveau();
-  else if (t.dataset.coche) { const x = D.taches.find(y => y.id === t.dataset.coche); x.fait = !x.fait; if (x.fait) x.faitLe = Date.now(); else delete x.faitLe; if (x.fait) { journal(x.contact, 'tache', 'Tâche terminée : ' + x.titre); CRM.emit('tache-faite', { t: x }); } sauver(); route(); }
+  else if (t.dataset.coche) { const x = D.taches.find(y => y.id === t.dataset.coche); if (!x) return; x.fait = !x.fait; if (x.fait) x.faitLe = Date.now(); else delete x.faitLe;
+    if (x.fait) { const tAv = new Set(D.taches.map(y => y.id)), eAv = D.evenements.length, emiseAv = !!x.suiteEmise;
+      journal(x.contact, 'tache', 'Tâche terminée : ' + x.titre); if (!x.suiteEmise) { x.suiteEmise = true; CRM.emit('tache-faite', { t: x }); }
+      /* Cochée par erreur : « Annuler » la rouvre et retire ce que la coche vient de créer (ligne d'historique, tâche de suite). */
+      const tNouv = new Set(D.taches.filter(y => !tAv.has(y.id)).map(y => y.id)), eNouv = new Set(D.evenements.slice(eAv).map(y => y.id));
+      sauver(); route(); toastAction('Tâche terminée', 'Annuler', () => { x.fait = false; delete x.faitLe; if (!emiseAv) delete x.suiteEmise; D.taches = D.taches.filter(y => !tNouv.has(y.id)); D.evenements = D.evenements.filter(y => !eNouv.has(y.id)); sauver(); route(); toast('Tâche rouverte'); }); return; }
+    sauver(); route(); }
   /* Ligne entière cliquable : un toucher sur un lien tel:, mailto: ou externe déclencherait
      à la fois l'appel et la navigation vers la fiche. Le lien gagne, la ligne se tait. */
   else if (t.dataset.ouvrir) { if (e.target.closest('a[href^="tel:"],a[href^="mailto:"],a[href^="http"]')) return; $('#voile').hidden = true; location.hash = '#/contact/' + t.dataset.ouvrir; }
   else if (t.dataset.fermer !== undefined) $('#voile').hidden = true;
   else if (t.dataset.creer !== undefined) creerDepuisModale();
-  else if (t.dataset.export !== undefined) exporterCSV();
+  else if (t.dataset.export !== undefined) exporterCSV(/^#\/contacts/.test(location.hash));
   /* La sauvegarde complète sort TOUT l'espace : réservée au patron. Un commercial exporte ses contacts en CSV. */
   else if (t.dataset.sauvegarde !== undefined) {
     if (equipeRestreint()) { toast('La sauvegarde complète de l’espace est réservée au patron. Tu peux exporter tes contacts en CSV depuis la page Contacts.'); return; }
@@ -1676,14 +2105,20 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.fcCles !== undefined) { FC.cles = t.checked; route(); }
   else if (t.dataset.fc) { FC[t.dataset.fc] = t.value; FC.limite = 150; route(); }
-  else if (t.dataset.lot) { if (!t.value) return; const n = FC.sel.size, annuls = []; [...FC.sel].forEach(id => { const c = contact(id); if (!c) return; if (t.dataset.lot === 'etape') { const u = changerEtape(c, t.value, true, true, true); if (u) annuls.push(u); } else if (t.dataset.lot === 'pipeline') { const av = c.pipeline; changerPipeline(c, t.value === 'defaut' ? '' : t.value); annuls.push(() => { if (av) c.pipeline = av; else delete c.pipeline; }); } else { c.metier = t.value; c.maj = Date.now(); } }); sauver(); route(); toastAction(n + ' contact' + (n > 1 ? 's' : '') + ' mis à jour', 'Annuler', () => { annuls.reverse().forEach(u => u()); sauver(); route(); toast('Changement groupé annulé'); }); }
-  else if (t.dataset.restaurer !== undefined && t.files[0]) { const r = new FileReader(); r.onload = () => restaurer(String(r.result)); r.readAsText(t.files[0]); }
-  else if (t.dataset.plActif !== undefined) { majReglages(r => { if (t.value) r.pipelineActif = t.value; else delete r.pipelineActif; }); }
+  else if (t.dataset.lot) { if (!t.value) return; const n = FC.sel.size, annuls = []; [...FC.sel].forEach(id => { const c = contact(id); if (!c) return; if (t.dataset.lot === 'etape') { const u = changerEtape(c, t.value, true, true, true); if (u) annuls.push(u); } else if (t.dataset.lot === 'pipeline') { const u = changerPipeline(c, t.value === 'defaut' ? '' : t.value); if (u) annuls.push(u); } else { const av = c.metier, majAv = c.maj; c.metier = t.value; c.maj = Date.now(); annuls.push(() => { c.metier = av; c.maj = majAv; }); } }); sauver(); route(); toastAction(n + ' contact' + (n > 1 ? 's' : '') + ' mis à jour', 'Annuler', () => { annuls.reverse().forEach(u => u()); sauver(); route(); toast('Changement groupé annulé'); }); }
+  else if (t.dataset.restaurer !== undefined && t.files[0]) { const r = new FileReader(); r.onload = () => restaurer(String(r.result)); r.readAsText(t.files[0]); t.value = ''; }
+  else if (t.dataset.plActif !== undefined) { majReglages(r => { if (t.value) r.pipelineActif = t.value; else delete r.pipelineActif; }); toast((location.hash.indexOf('#/reglages') === 0 ? 'Étapes de « ' : 'Pipeline affiché : « ') + nomPipeline(pipelineActif()) + ' »'); }
   else if (t.dataset.fp) { FP[t.dataset.fp] = t.value; route(); }
-  else if (t.dataset.carteEtape) { const c = contact(t.dataset.carteEtape); if (c && t.value !== c.etape) { changerEtape(c, t.value); route(); const n = document.querySelector('[data-carte-etape="' + c.id + '"]'); if (n) n.focus(); } }
+  else if (t.dataset.carteEtape) { const c = contact(t.dataset.carteEtape); if (c && t.value !== c.etape) { const av = c.etape; changerEtape(c, t.value); route(); const n = document.querySelector('[data-carte-etape="' + c.id + '"]'); if (n) n.focus(); demanderMotifPerte(c, av); } }
   else if (t.dataset.fpr && t.dataset.fpr !== 'q') { FPR.limite = 100; FPR[t.dataset.fpr] = t.value; if (t.dataset.fpr === 'pays') { FPR.ville = ''; FPR.metier = ''; } if (t.dataset.fpr === 'ville') FPR.metier = ''; route(); }
   else if (t.dataset.fa !== undefined) { FA.jours = Number(t.value); route(); }
-  else if (t.dataset.import !== undefined && t.files[0]) { const r = new FileReader(); r.onload = () => { let txt; const u = new Uint8Array(r.result); try { txt = u[0] === 0xFF && u[1] === 0xFE ? new TextDecoder('utf-16le').decode(u) : u[0] === 0xFE && u[1] === 0xFF ? new TextDecoder('utf-16be').decode(u) : new TextDecoder('utf-8', { fatal: true }).decode(u); } catch (e) { txt = new TextDecoder('windows-1252').decode(r.result); } importer(txt); t.value = ''; }; r.readAsArrayBuffer(t.files[0]); }
+  else if (t.dataset.import !== undefined && t.files[0]) { const fi = t.files[0], r = new FileReader(); r.onload = () => { let txt; const u = new Uint8Array(r.result);
+    /* Un classeur (.xlsx, .xls, .numbers) choisi avec le bouton CSV : lu par l'import de fichiers s'il est chargé, sinon un message clair. */
+    if ((u[0] === 0x50 && u[1] === 0x4B) || (u[0] === 0xD0 && u[1] === 0xCF && u[2] === 0x11 && u[3] === 0xE0)) { t.value = '';
+      if (/\.xlsx$|\.xlsm$/i.test(fi.name) && window.ImportFichiers && typeof ImportFichiers.preparer === 'function') ImportFichiers.preparer([{ chemin: fi.name, f: fi }]);
+      else toast('Ce fichier est un classeur (Excel ou Numbers), pas un CSV : enregistre-le au format CSV, puis importe-le.');
+      return; }
+    try { txt = u[0] === 0xFF && u[1] === 0xFE ? new TextDecoder('utf-16le').decode(u) : u[0] === 0xFE && u[1] === 0xFF ? new TextDecoder('utf-16be').decode(u) : new TextDecoder('utf-8', { fatal: true }).decode(u); } catch (e) { txt = new TextDecoder('windows-1252').decode(r.result); } importer(txt); t.value = ''; }; r.readAsArrayBuffer(t.files[0]); }
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { $('#voile').hidden = true; return; }
@@ -1693,17 +2128,35 @@ document.addEventListener('keydown', e => {
   const saisie = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); modaleRecherche(); return; }
   if (!saisie && $('#voile').hidden && e.key === '/') { e.preventDefault(); modaleRecherche(); return; }
-  if (!saisie && $('#voile').hidden && e.key.toLowerCase() === 'n' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); modaleNouveau(); return; }
-  if (e.key === 'Enter' && e.target.dataset.lotTag !== undefined && e.target.value.trim()) { const tag = e.target.value.trim(); FC.sel.forEach(id => { const c = contact(id); if (c) { c.tags = [...new Set([...(c.tags || []), tag])]; CRM.emit('tag', { c, tag }); } }); sauver(); toast('Tag « ' + tag + ' » ajouté'); route(); return; }
+  if (!saisie && $('#voile').hidden && e.key.toLowerCase() === 'n' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); if (lectureSeule()) { toast('Rôle lecture seule : création désactivée'); return; } modaleNouveau(); return; }
+  if (e.key === 'Enter' && e.target.dataset.lotTag !== undefined && e.target.value.trim()) { const tag = e.target.value.trim(); FC.sel.forEach(id => { const c = contact(id); if (c && !(c.tags || []).some(x => String(x).trim().toLowerCase() === tag.toLowerCase())) { c.tags = [...(c.tags || []), tag]; CRM.emit('tag', { c, tag }); } }); sauver(); toast('Tag « ' + tag + ' » ajouté'); route(); return; }
   if (e.key === 'Enter' && e.target.dataset.nt !== undefined) { $('[data-nt-ok]').click(); return; }
   if (e.key === 'Enter' && !$('#voile').hidden && e.target.tagName === 'INPUT') { if ($('[data-appel-ok]')) enregistrerAppel(); else if ($('[data-creer]')) creerDepuisModale(); else if ($('[data-mod-ok]')) $('[data-mod-ok]').click(); }
 });
 if (window.navigation && navigation.addEventListener) navigation.addEventListener('navigate', e => { route.retourNav = e.navigationType === 'traverse'; });
 else window.addEventListener('popstate', () => { route.retourNav = /^#\/contact\//.test(route.derniere || ''); });
+/* Bouton retour du téléphone : la fenêtre ouverte et le panneau « Plus » se referment avec la page quittée. */
+window.addEventListener('hashchange', () => { const v = $('#voile'); if (v) v.hidden = true; const k = document.getElementById('navPlus'); if (k) k.checked = false; });
 window.addEventListener('hashchange', route);
 /* Barre du bas (téléphone) : le panneau « Plus » se referme après un choix et avec Échap. */
 document.addEventListener('click', e => { const k = document.getElementById('navPlus'); if (k && k.checked && e.target.closest('.nav__liens a, .nav__plus-cherche')) k.checked = false; });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { const k = document.getElementById('navPlus'); if (k) k.checked = false; } });
+/* Fenêtres (« Noter un appel », « Message type »…) : à la fermeture, le focus revient à l'élément qui l'a ouverte,
+   ou à son équivalent si la page a été redessinée, au lieu de tomber sur la page. Rien ne bouge si on a changé
+   de page ou si le focus est déjà ailleurs. */
+(() => { const v = $('#voile'); if (!v || !window.MutationObserver) return;
+  let dernier = null, ouvreur = null;
+  const hors = el => !!el && el.nodeType === 1 && el !== document.body && !v.contains(el);
+  document.addEventListener('focusin', e => { if (hors(e.target)) dernier = e.target; }, true);
+  document.addEventListener('pointerdown', e => { if (hors(e.target)) dernier = e.target.closest('button, a[href], input, select, textarea, [tabindex]'); }, true);
+  const repere = el => { const a = [...el.attributes].find(x => x.name.startsWith('data-')); return a ? '[' + a.name + '="' + CSS.escape(a.value) + '"]' : ''; };
+  new MutationObserver(() => {
+    if (!v.hidden) { if (!ouvreur && dernier && dernier.isConnected) ouvreur = { el: dernier, sel: repere(dernier), page: location.hash }; return; }
+    const o = ouvreur; ouvreur = null; if (!o) return;
+    setTimeout(() => { if (!v.hidden || location.hash !== o.page) return; const a = document.activeElement; if (a && a !== document.body && !v.contains(a)) return;
+      const cible = o.el.isConnected ? o.el : (o.sel && document.querySelector(o.sel)); if (cible && cible.focus) cible.focus({ preventScroll: true }); }, 0);
+  }).observe(v, { attributes: true, attributeFilter: ['hidden'] });
+})();
 
 /* Les modules (devis, contrats, catalogue…) sont chargés APRÈS ce fichier et s'abonnent au bus dans
    leur propre script. Si on rendait la première vue tout de suite, ils s'abonneraient trop tard et

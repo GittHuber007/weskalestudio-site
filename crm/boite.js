@@ -73,13 +73,48 @@
   }
   const CANAUX = [[/whatsapp/i, 'WhatsApp'], [/instagram/i, 'Instagram'], [/e-?mail|courriel|mailto/i, 'E-mail'], [/\bsms\b/i, 'SMS'], [/linkedin/i, 'LinkedIn'], [/t[ée]l[ée]phone|appel/i, 'Téléphone']];
   function canalTexte(t) { for (let i = 0; i < CANAUX.length; i++) if (CANAUX[i][0].test(t)) return CANAUX[i][1]; return 'Message'; }
-  /* Un message « préparé » a été écrit par nous ; tout autre message noté vient du contact. */
-  const SORTANT = /»\s*pr[ée]par[ée]e?\s*\(|^Message pr[ée]par[ée]/i;
+  /* Sens d'une ligne « message ». Le CRM ne reçoit et n'envoie rien lui-même : il PRÉPARE des brouillons
+     que l'utilisateur ouvre dans WhatsApp ou sa messagerie. Le module qui écrit la ligne peut dire son sens
+     (e.sens) ; sinon on le lit sur le texte HORS citation « … » (le message d'un client peut contenir « préparé »).
+     reçu    : entrée publique (réservation, formulaire) ou message noté « Canal : « … » »
+     prépare : brouillon préparé (messages types, réponses rapides, demandes d'avis)
+     envoye / echec : envoi automatique par le prestataire d'e-mail (envois.js), seulement avec un compte qui l'a
+     ''      : rien ne permet de le dire → « Message noté », sans flèche. */
+  const ENTRANT = /^(R[ée]servation en ligne|Formulaire du site)(?![\wÀ-ÿ])|^[\wÀ-ÿ'’ -]{1,24}\s:\s«/;
+  function etatMessage(e, txt) {
+    const hors = txt.replace(/«[^»]*»/g, '«»');
+    if (e.sens !== 'entrant') {
+      if (/pr[ée]par[ée]e?(?![a-zà-ÿ])/i.test(hors)) return 'prepare';
+      if (/\bNON envoy[ée]/.test(hors)) return 'echec';
+      if (/envoy[ée]e? par e-mail/i.test(hors)) return 'envoye';
+      if (e.sens === 'sortant') return 'prepare';
+    }
+    if (e.sens === 'entrant' || ENTRANT.test(txt)) return 'recu';
+    return '';
+  }
+  const TITRE_MSG = { recu: 'Message reçu', prepare: 'Message préparé', envoye: 'E-mail envoyé (envoi automatique)', echec: 'E-mail non envoyé', '': 'Message noté' };
+  function badgeMessage(etat, txt) {
+    if (etat === 'recu') return '↙ reçu';
+    if (etat === 'envoye') return '↗ envoyé par e-mail';
+    if (etat === 'echec') return '✕ non envoyé';
+    if (etat !== 'prepare') return '';
+    const hors = txt.replace(/«[^»]*»/g, '«»');
+    if (/\(\s*whatsapp\s*\)/i.test(hors)) return '↗ préparé · ouvert dans WhatsApp';
+    if (/\(\s*e-?mail\s*\)/i.test(hors)) return '↗ préparé · ouvert dans la messagerie';
+    if (/\(\s*copie\s*\)/i.test(hors)) return '↗ préparé · texte copié';
+    return '↗ préparé';
+  }
+  /* Appel sortant où personne n'a décroché : on attend toujours une réponse. */
+  const JOINT = ['joint', 'rdv', 'rappel', 'refus'];
   const nb = x => (typeof x === 'number' && Number.isFinite(x)) ? x : 0;
 
   function construire() {
     const t0 = performance.now();
     const parContact = new Map(), dernier = new Map();
+    const recu = new Map();                                /* dernier message ou appel REÇU : seul lui rend « non lu » */
+    const echange = new Map();                             /* dernier échange : { q, attente } pour « sans réponse » */
+    const noterEchange = (id, q, attente) => { const x = echange.get(id); if (!x || q > x.q) echange.set(id, { q, attente }); };
+    const noterRecu = (id, q) => { if (!(recu.get(id) >= q)) recu.set(id, q); };
     const vus = new Set();                                 /* appels déjà posés, pour ne pas les compter deux fois */
     let total = 0;
     const pousser = (id, e) => {
@@ -100,8 +135,11 @@
       const q = nb(a.quand); if (!q) continue;
       vus.add(a.contact + '|' + Math.round(q / 6e4));
       const issue = typeof nomIssue === 'function' ? nomIssue(a.issue) : String(a.issue || '');
-      pousser(a.contact, { q, genre: 'appel', canal: 'Téléphone', sens: a.sens === 'entrant' ? 'entrant' : 'sortant',
-        titre: 'Appel ' + (a.sens === 'entrant' ? 'entrant' : 'sortant') + ' · ' + issue + (nb(a.duree) ? ' · ' + nb(a.duree) + ' min' : ''), texte: String(a.note || '') });
+      const entrant = a.sens === 'entrant';
+      pousser(a.contact, { q, genre: 'appel', canal: 'Téléphone', sens: entrant ? 'entrant' : 'sortant', badge: entrant ? '↙ appel reçu' : '↗ appel passé',
+        titre: 'Appel ' + (entrant ? 'entrant' : 'sortant') + ' · ' + issue + (nb(a.duree) ? ' · ' + nb(a.duree) + ' min' : ''), texte: String(a.note || '') });
+      if (entrant) { noterRecu(a.contact, q); noterEchange(a.contact, q, false); }
+      else noterEchange(a.contact, q, !JOINT.includes(a.issue));
     }
 
     const ev = Array.isArray(D.evenements) ? D.evenements : [];
@@ -113,9 +151,11 @@
         if (vus.has(e.contact + '|' + Math.round(q / 6e4))) continue;      /* déjà dans D.appels */
         pousser(e.contact, { q, genre: 'appel', canal: 'Téléphone', sens: '', titre: 'Appel noté', texte: txt });
       } else if (e.type === 'message') {
-        const sortant = SORTANT.test(txt);
-        pousser(e.contact, { q, genre: 'message', canal: canalTexte(txt), sens: sortant ? 'sortant' : 'entrant',
-          titre: sortant ? 'Message préparé' : 'Message reçu', texte: txt });
+        const et = etatMessage(e, txt);
+        pousser(e.contact, { q, genre: 'message', canal: canalTexte(txt), sens: et === 'recu' ? 'entrant' : et ? 'sortant' : '',
+          badge: badgeMessage(et, txt), titre: TITRE_MSG[et], texte: txt });
+        if (et === 'recu') { noterRecu(e.contact, q); noterEchange(e.contact, q, false); }
+        else if (et === 'prepare' || et === 'envoye') noterEchange(e.contact, q, true);
       } else if (e.type === 'etape') {
         pousser(e.contact, { q, genre: 'etape', canal: 'CRM', sens: '', titre: 'Changement d’étape', texte: txt });
       } else {
@@ -136,7 +176,7 @@
         const d = c.documents[k]; if (!d || typeof d !== 'object') continue;
         const q = (typeof enMs === 'function' && d.date ? nb(enMs(d.date)) : 0) || nb(d.cree); if (!q) continue;
         pousser(c.id, { q, genre: 'document', canal: 'Document', sens: 'sortant',
-          titre: (d.type === 'facture' ? 'Facture' : 'Devis') + (d.numero ? ' n° ' + d.numero : ''), texte: String(d.statut || '') });
+          titre: (d.type === 'facture' ? 'Facture' : 'Devis') + (d.numero ? ' n° ' + d.numero : ''), texte: ({ brouillon: 'Brouillon', envoye: 'Envoyé', accepte: 'Accepté', refuse: 'Refusé', paye: 'Payé', impaye: 'Impayé', renvoye: 'Renvoyé', annule: 'Annulé' })[d.statut] || String(d.statut || '') });
       }
       if (Array.isArray(c.contrats)) for (let k = 0; k < c.contrats.length; k++) {
         const x = c.contrats[k]; if (!x || typeof x !== 'object') continue;
@@ -154,14 +194,21 @@
     /* Exclusion calculée une seule fois : estDesinscrit() normalise les clés du contact, trop cher à chaque rendu. */
     const exclus = new Set();
     for (let i = 0; i < cs.length; i++) { const c = cs[i]; if (c.desinscrit === true || (typeof estDesinscrit === 'function' && estDesinscrit(c))) exclus.add(c.id); }
-    IDX = { sig: signature(), parContact, dernier, exclus, total, ms: performance.now() - t0 };
+    const attente = new Map();
+    echange.forEach((x, id) => { if (x.attente) attente.set(id, x.q); });
+    IDX = { sig: signature(), parContact, dernier, recu, attente, exclus, total, ms: performance.now() - t0 };
     return IDX;
   }
   function index() { return IDX.sig === signature() ? IDX : construire(); }
 
   /* ---------- liste ---------- */
   const desinscrit = c => index().exclus.has(c.id);
-  const nonLu = (c, q) => nb(c.boiteLu) < q;
+  /* Non lu = un message ou un appel REÇU après la dernière lecture. Mes brouillons, mes appels passés et le journal ne comptent pas. */
+  /* Index lu tel quel (déjà à jour dans un rendu) : rappeler index() ici recalculerait la signature pour CHAQUE contact. */
+  const nonLu = c => { const ix = IDX.recu ? IDX : index(), q = ix.recu.get(c.id); return !!q && nb(c.boiteLu) < q; };
+  /* Équipe : un commercial ne voit que ses contacts et ceux que personne ne suit, comme dans les autres vues. */
+  const visible = c => typeof visibleEquipe !== 'function' || visibleEquipe(c);
+  const lectureSeule = () => !!(window.Equipe && typeof Equipe.role === 'function' && typeof equipeRestreint === 'function' && equipeRestreint() && Equipe.role() === 'lecture');
   const COLL = new Intl.Collator('fr');
   /* Un seul parcours des contacts ; le tri n'a lieu que pour la liste affichée. */
   function selection(filtre, trier) {
@@ -170,10 +217,12 @@
     for (let i = 0; i < cs.length; i++) {
       const c = cs[i];
       const d = ix.dernier.get(c.id); if (!d) continue;
-      if (ix.exclus.has(c.id)) continue;
+      if (ix.exclus.has(c.id) || !visible(c)) continue;
       if (filtre === 'repondre' && c.aRepondre !== true) continue;
-      if (filtre === 'non-lus' && !nonLu(c, d.q)) continue;
-      if (filtre === 'sans-reponse' && !(n - d.q > SEUIL)) continue;
+      if (filtre === 'non-lus' && !nonLu(c)) continue;
+      /* Sans réponse : mon dernier échange (brouillon préparé, e-mail envoyé, appel sans décroché) date de plus de 3 jours
+         et rien n'est revenu depuis. Un contact perdu n'attend plus rien. */
+      if (filtre === 'sans-reponse') { const a = ix.attente.get(c.id); if (!a || !(n - a > SEUIL) || c.etape === 'perdu') continue; }
       out.push({ c, d, q: d.q });
     }
     if (trier) {
@@ -233,7 +282,7 @@
   function htmlListe(l) {
     const vus = l.slice(0, B.limite);
     const html = vus.map(x => {
-      const c = x.c, d = x.d, nl = nonLu(c, d.q);
+      const c = x.c, d = x.d, nl = nonLu(c);
       return '<button type="button" class="bo-ligne' + (B.ouvert === c.id ? ' bo-ligne--on' : '') + (nl ? ' bo-ligne--nonlu' : '') + '" data-bo-ouvrir="' + esc(c.id) + '">'
         + '<span class="bo-ligne__h"><b>' + esc(nomContact(c)) + '</b><span class="bo-ligne__q mono">' + esc(quandCourt(d.q)) + '</span></span>'
         + '<span class="bo-ligne__d">' + esc(resume(d)) + '</span>'
@@ -247,7 +296,7 @@
   }
   function htmlFil(c) {
     if (!c) return '<div class="bo-fil bo-fil--vide"><p class="vide">Choisis un contact dans la liste pour voir tout son historique au même endroit.</p></div>';
-    const l = entrees(c.id), nl = l.length && nonLu(c, l[0].q);
+    const l = entrees(c.id), nl = nonLu(c), ro = lectureSeule();
     const wa = typeof numeroWhatsApp === 'function' ? numeroWhatsApp(c) : '';
     let jour = '', corps = '';
     for (let i = 0; i < l.length; i++) {
@@ -256,25 +305,25 @@
       corps += '<div class="bo-entree bo-entree--' + e.genre + (e.sens ? ' bo-entree--' + e.sens : '') + '">'
         + '<span class="bo-entree__q mono">' + esc(heure(e.q)) + '</span>'
         + '<span class="bo-entree__c"><span class="tag bo-genre">' + esc(GENRES[e.genre] || e.genre) + '</span>'
-        + '<b>' + esc(e.titre) + '</b>' + (e.sens ? '<span class="mono bo-sens">' + (e.sens === 'entrant' ? '↙ reçu' : '↗ envoyé') + '</span>' : '')
+        + '<b>' + esc(e.titre) + '</b>' + (e.badge ? '<span class="mono bo-sens">' + esc(e.badge) + '</span>' : '')
         + '<span class="mono bo-canal">' + esc(e.canal) + '</span>'
         + (e.texte ? '<span class="bo-entree__t">' + esc(e.texte) + '</span>' : '') + '</span></div>';
     }
     const rr = reponses();
     return '<div class="bo-fil">'
-      + '<div class="bo-fil__tete"><div><h2>' + esc(nomContact(c)) + '</h2>'
+      + '<div class="bo-fil__tete"><div><button type="button" class="btn btn--petit bo-retour" data-bo-retour>← Retour à la liste</button><h2>' + esc(nomContact(c)) + '</h2>'
       + '<p class="mono">' + l.length + ' entrée' + (l.length > 1 ? 's' : '') + ' · ' + (l.length ? 'dernier échange ' + esc(quandCourt(l[0].q)) : 'aucun échange') + ' · ' + nomEtape(c.etape) + '</p></div>'
       + '<div class="actions"><a class="btn btn--petit" href="#/contact/' + esc(c.id) + '">Ouvrir la fiche</a>'
-      + '<button type="button" class="btn btn--petit' + (nl ? ' btn--lime' : '') + '" data-bo-lu="' + esc(c.id) + '"' + (nl ? '' : ' disabled') + '>' + (nl ? 'Marquer lu' : 'Lu') + '</button>'
-      + '<button type="button" class="btn btn--petit' + (c.aRepondre === true ? ' bo-actif' : '') + '" data-bo-repondre="' + esc(c.id) + '">' + (c.aRepondre === true ? 'Retirer « à répondre »' : 'À répondre') + '</button>'
+      + '<button type="button" class="btn btn--petit' + (nl ? ' btn--lime' : '') + '" data-bo-lu="' + esc(c.id) + '"' + (nl && !ro ? '' : ' disabled') + '>' + (nl ? 'Marquer lu' : 'Lu') + '</button>'
+      + '<button type="button" class="btn btn--petit' + (c.aRepondre === true ? ' bo-actif' : '') + '" data-bo-repondre="' + esc(c.id) + '"' + (ro ? ' disabled title="Rôle lecture seule : modification désactivée"' : '') + '>' + (c.aRepondre === true ? 'Retirer « à répondre »' : 'À répondre') + '</button>'
       + '<button type="button" class="btn btn--petit" data-bo-panneau>' + (B.panneau ? 'Fermer la réponse' : 'Réponse rapide') + '</button></div></div>'
       + (B.panneau ? '<div class="bo-rep">'
         + '<div class="bo-rep__chips">' + (rr.length ? rr.map(r => '<button type="button" class="btn btn--petit' + (B.reponse === r.id ? ' btn--lime' : '') + '" data-bo-rr="' + esc(r.id) + '">' + esc(r.nom) + '</button>').join('') : '<span class="vide">Aucune réponse rapide enregistrée.</span>')
-        + '<a class="btn btn--petit" href="#/reglages">Gérer</a></div>'
+        + '<a class="btn btn--petit" href="#/reglages/reponses-rapides">Gérer</a></div>'
         + '<textarea class="champ bo-rep__texte" data-bo-brouillon rows="6" maxlength="' + MAX_TEXTE + '" placeholder="Choisis une réponse rapide, ou écris ici.">' + esc(B.brouillon) + '</textarea>'
         + '<div class="actions bo-rep__actions"><button type="button" class="btn btn--petit" data-bo-copier="' + esc(c.id) + '">Copier le texte</button>'
-        + (wa ? '<a class="btn btn--petit" data-bo-wa="' + esc(c.id) + '" href="https://wa.me/' + esc(wa) + '" target="_blank" rel="noopener noreferrer">Brouillon WhatsApp</a>' : '')
-        + (c.email ? '<a class="btn btn--petit btn--lime" data-bo-mail="' + esc(c.id) + '" href="mailto:' + esc(c.email) + '">Brouillon e-mail</a>' : '') + '</div>'
+        + (wa ? '<a class="btn btn--petit" data-bo-wa="' + esc(c.id) + '" href="' + esc(lienWa(c)) + '" target="_blank" rel="noopener noreferrer">Brouillon WhatsApp</a>' : '')
+        + (c.email ? '<a class="btn btn--petit btn--lime" data-bo-mail="' + esc(c.id) + '" href="' + esc(lienMail(c)) + '">Brouillon e-mail</a>' : '') + '</div>'
         + '<p class="vide bo-rep__note">Rien n’est envoyé automatiquement : WhatsApp et l’e-mail s’ouvrent avec le texte, c’est toi qui envoies. Chaque brouillon préparé laisse une ligne dans le journal.</p>'
         + '</div>' : '')
       + '<div class="bo-entrees">' + (corps || '<p class="vide">Aucun échange enregistré pour ce contact.</p>') + '</div></div>';
@@ -295,7 +344,7 @@
       + TRIS.map(([k, n]) => '<option value="' + k + '"' + (b.tri === k ? ' selected' : '') + '>' + n + '</option>').join('')
       + '</select></label></div></div>'
       + '<div class="bo-filtres">' + FILTRES.map(([k, n]) => '<button type="button" class="bo-filtre' + (B.filtre === k ? ' bo-filtre--on' : '') + '" data-bo-filtre="' + k + '"><span class="mono">' + n + '</span><b>' + compte(k) + '</b></button>').join('') + '</div>'
-      + '<div class="bo-grille">' + htmlListe(l) + htmlFil(c && !desinscrit(c) ? c : null) + '</div></div>';
+      + '<div class="bo-grille">' + htmlListe(l) + htmlFil(c && !desinscrit(c) && visible(c) ? c : null) + '</div></div>';
   }
 
   /* ---------- rendu ---------- */
@@ -308,6 +357,11 @@
     vue.innerHTML = htmlPage();
     mesureRendu = performance.now() - t0;
     marque = location.hash;
+    if (B.retourVers) {
+      const id = B.retourVers; B.retourVers = null;
+      /* Après le défilement en haut de page fait par app.js : on se replace sur la ligne quittée. */
+      setTimeout(() => { const l = $('[data-bo-ouvrir="' + CSS.escape(id) + '"]'); if (l) { l.scrollIntoView({ block: 'center' }); l.focus({ preventScroll: true }); } }, 0);
+    }
     /* app.js a retiré la classe active de tous les liens (la vue « boite » lui est inconnue) : on la remet. */
     document.querySelectorAll('.nav__liens a').forEach(a => {
       const on = a.dataset.r === 'boite';
@@ -359,23 +413,30 @@
     if (t) { t.value = B.brouillon; majLiens(c); $$('[data-bo-rr]').forEach(b => b.classList.toggle('btn--lime', b.dataset.boRr === rid)); }
     else rendre();
   }
-  function majLiens(c) {
+  /* Les liens portent toujours le texte du brouillon, au rendu comme à la frappe (avant : un rendu les vidait). */
+  function lienWa(c) {
     const txt = B.brouillon;
+    return 'https://wa.me/' + (typeof numeroWhatsApp === 'function' ? numeroWhatsApp(c) : '') + (txt.trim() ? '?text=' + encodeURIComponent(txt) : '');
+  }
+  function lienMail(c) {
+    const r = reponses().find(x => x.id === B.reponse);
+    return 'mailto:' + encodeURIComponent(c.email || '') + '?subject=' + encodeURIComponent(r ? r.nom : 'Votre message') + '&body=' + encodeURIComponent(B.brouillon);
+  }
+  function majLiens(c) {
     const wa = $('[data-bo-wa]');
-    if (wa && typeof numeroWhatsApp === 'function') wa.href = 'https://wa.me/' + numeroWhatsApp(c) + (txt ? '?text=' + encodeURIComponent(txt) : '');
+    if (wa && typeof numeroWhatsApp === 'function') wa.href = lienWa(c);
     const ml = $('[data-bo-mail]');
-    if (ml && c.email) {
-      const r = reponses().find(x => x.id === B.reponse);
-      ml.href = 'mailto:' + encodeURIComponent(c.email) + '?subject=' + encodeURIComponent(r ? r.nom : 'Votre message') + '&body=' + encodeURIComponent(txt);
-    }
+    if (ml && c.email) ml.href = lienMail(c);
   }
   /* Un brouillon préparé laisse une ligne de journal, comme les messages types d'app.js. Aucun envoi. */
   function noter(id, canal) {
     const c = contact(id); if (!c) return;
     const r = reponses().find(x => x.id === B.reponse);
-    journal(c.id, 'message', 'Réponse rapide « ' + (r ? r.nom : 'texte libre') + ' » préparée (' + canal + ')');
+    const dit = canal === 'WhatsApp' ? 'Brouillon ouvert dans WhatsApp' : canal === 'e-mail' ? 'Brouillon ouvert dans ta messagerie' : 'Texte copié';
+    if (lectureSeule()) { toast(dit + ' · rôle lecture seule : rien n’est noté au journal'); return; }
+    journal(c.id, 'message', 'Réponse rapide « ' + (r ? r.nom : 'texte libre') + ' » préparée (' + canal + ')', false, { sens: 'sortant' });
     sauver();
-    toast('Brouillon ' + canal + ' préparé · rien n’a été envoyé');
+    toast(dit + ' · le CRM n’a rien envoyé : c’est toi qui envoies');
     rendre();
   }
 
@@ -413,9 +474,18 @@
 
   /* ---------- écouteurs (un seul délégué, aucun onclick dans le HTML) ---------- */
   document.addEventListener('click', e => {
-    const t = e.target.closest('[data-bo-ouvrir],[data-bo-filtre],[data-bo-plus],[data-bo-lu],[data-bo-repondre],[data-bo-panneau],[data-bo-rr],[data-bo-copier],[data-bo-wa],[data-bo-mail],[data-bo-suppr],[data-bo-ajout],[data-bo-reg-ok]');
+    const t = e.target.closest('[data-bo-ouvrir],[data-bo-filtre],[data-bo-plus],[data-bo-lu],[data-bo-repondre],[data-bo-panneau],[data-bo-rr],[data-bo-copier],[data-bo-wa],[data-bo-mail],[data-bo-suppr],[data-bo-ajout],[data-bo-reg-ok],[data-bo-retour]');
     if (!t) return;
     const d = t.dataset;
+    /* Téléphone : le fil est sous la liste. Le retour ferme le fil et remonte sur la ligne du contact. */
+    if (d.boRetour !== undefined) { B.retourVers = B.ouvert; B.ouvert = null; B.panneau = false; B.brouillon = ''; B.reponse = ''; if (location.hash !== '#boite') location.hash = '#boite'; else rendre(); return; }
+    if (lectureSeule() && (d.boLu || d.boRepondre || d.boSuppr !== undefined || d.boAjout !== undefined || d.boRegOk !== undefined)) {
+      e.preventDefault(); toast('Rôle lecture seule : modification désactivée'); return;
+    }
+    /* Un brouillon qui contient encore « [à compléter : …] » ne part pas tel quel dans WhatsApp ou l'e-mail. */
+    if ((d.boWa || d.boMail) && /\[à compléter/.test(B.brouillon)) {
+      e.preventDefault(); toast('Complète d’abord le brouillon : il reste « [à compléter : …] »'); return;
+    }
     if (d.boOuvrir) { e.preventDefault(); ouvrir(d.boOuvrir); }
     else if (d.boFiltre) { B.filtre = d.boFiltre; B.limite = PAS; rendre(); }
     else if (d.boPlus !== undefined) { B.limite += PAS; rendre(); }
@@ -463,9 +533,14 @@
   navigation();
   CRM.on('chargement', () => { reg(); IDX.sig = null; });
   /* Rendu après app.js : notre vue remplace la sienne dans #vue, jamais en plus. */
-  CRM.on('rendu', ({ vue }) => {
+  CRM.on('rendu', ({ vue, param }) => {
     if (monHash()) { const i = idHash(); if (i && i !== B.ouvert) { B.ouvert = i; B.panneau = false; B.brouillon = ''; B.reponse = ''; } rendre(); }
-    else { marque = null; if (vue === 'reglages') injecterReglages(); majPastilleBoite(); }
+    else {
+      marque = null; if (vue === 'reglages') injecterReglages(); majPastilleBoite();
+      /* « Gérer » (#/reglages/reponses-rapides) : Réglages s'ouvre directement sur le bloc des réponses rapides,
+         après le retour en haut de page fait par app.js. */
+      if (vue === 'reglages' && param === 'reponses-rapides') setTimeout(() => { const s = $('#boite-reponses'); if (s) s.scrollIntoView({ block: 'start' }); }, 0);
+    }
   });
   /* Filet : si route() n'a pas rendu (vue inconnue de l'app), on rend nous-mêmes au changement de hash. */
   window.addEventListener('hashchange', () => {

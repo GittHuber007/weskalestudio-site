@@ -34,6 +34,15 @@
   /* ---------- écriture HTML sûre et emprunts défensifs à app.js ---------- */
   const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const reg = () => { const r = D && D.reglages; return r && typeof r === 'object' && !Array.isArray(r) ? r : {}; };
+  /* Début du nom des fichiers : le nom d'entreprise du client, nettoyé (prefixeFichier d'app.js, même règle
+     en secours). Avant, le rapport s'appelait « crm-weskale-rapport-… » chez tous les clients. */
+  const prefixe = () => {
+    try { if (typeof prefixeFichier === 'function') return prefixeFichier(); } catch (e) {}
+    const r = reg(), id = r.identite && typeof r.identite === 'object' ? r.identite : {}, em = r.emetteur && typeof r.emetteur === 'object' ? r.emetteur : {};
+    const s = String(id.entreprise || em.nom || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    return s || 'crm';
+  };
   const contacts = () => (D && Array.isArray(D.contacts)) ? D.contacts : [];
   const evenements = () => (D && Array.isArray(D.evenements)) ? D.evenements : [];
   const dansP = (t, j) => !j || t >= Date.now() - j * JOUR;
@@ -50,7 +59,10 @@
   const refaire = () => { try { if (typeof route === 'function') route(); } catch (e) {} };
   const enregistrer = () => { try { if (typeof sauver === 'function') sauver(); } catch (e) {} };
   const rg = k => { try { return typeof rang === 'function' ? rang(k) : 0; } catch (e) { return 0; } };
-  const signe = c => { try { return !!c && c.etape !== 'perdu' && rg(c.etape) >= rg('signe'); } catch (e) { return false; } };
+  /* Rang dans le pipeline DU CONTACT (rangC d'app.js), même règle qu'Analytics : le nombre de signés du mois
+     ne change plus selon le pipeline affiché. Sans rangC (app.js ancien) : le rang du pipeline affiché, comme avant. */
+  const rgC = (c, k) => { try { if (typeof rangC === 'function') return rangC(c, k); } catch (e) {} return rg(k); };
+  const signe = c => { try { return !!c && c.etape !== 'perdu' && rgC(c, c.etape) >= rgC(c, 'signe'); } catch (e) { return false; } };
   const etapesToutes = () => { try { return etapesDe(reg()).toutes; } catch (e) { return []; } };
   /* Étapes affichées du pipeline actif, avec leur nom brut (ETAPES porte déjà des noms échappés). */
   const etapesVues = () => {
@@ -427,7 +439,7 @@
     const dans = t => t >= b.deb && t < b.fin;
     const crees = p.cs.filter(c => Number.isFinite(c.cree) && dans(c.cree));
     const vivants = crees.filter(c => c.etape !== 'perdu');
-    const palier = k => vivants.filter(c => rg(c.etape) >= rg(k)).length;
+    const palier = k => vivants.filter(c => rgC(c, c.etape) >= rgC(c, k)).length;
     let pros = true; try { pros = typeof modules === 'function' ? modules().prospection !== false : true; } catch (e) {}
     const ent = [{ l: 'Contacts créés dans le mois', v: crees.length }]
       .concat(pros ? [{ l: 'Contactés', v: palier('contacte') }, { l: 'Ont répondu', v: palier('nouveau') }] : [{ l: 'Demandes reçues', v: palier('nouveau') }])
@@ -476,7 +488,7 @@
           R.membres.lignes.slice(0, 13).map(x => '<tr><td>' + E(x.nom) + '</td><td class="ob-num">' + x.contacts + '</td><td class="ob-num">' + x.rdv + '</td><td class="ob-num">' + x.devis + '</td><td class="ob-num">' + x.signes + '</td><td class="ob-num">' + E(x.ca) + '</td></tr>').join('') +
           '</tbody></table></section>'
         : '<section class="obf-s"><h2>Résultats par membre</h2><p class="obf-vide">Le module équipe n’est pas utilisé : aucune répartition à montrer.</p></section>') +
-      '<footer class="obf-pied">Rapport établi le ' + E(new Date().toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' })) + ' · CRM Weskale</footer>' +
+      '<footer class="obf-pied">Rapport établi le ' + E(new Date().toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' })) + ' · TopMove</footer>' +
       '</article>';
   }
   function ouvrirRapport() {
@@ -545,7 +557,7 @@
     if (R.du.discordants) L.push(['Cycle', 'Passages écartés', '', R.du.discordants, 'la ligne du journal ne s’enchaîne pas avec la précédente']);
     if (R.membres) R.membres.lignes.forEach(x => L.push(['Membres', x.nom, '', x.signes + ' signé(s)', x.contacts + ' contact(s) · ' + x.rdv + ' RDV fixé(s) · ' + x.devis + ' devis · ' + x.ca]));
     else L.push(['Membres', 'Module équipe non utilisé', '', '', '']);
-    tele('crm-weskale-rapport-' + R.b.cle + '.csv', '﻿' + L.map(r => r.map(q).join(';')).join('\n'), 'text/csv');
+    tele(prefixe() + '-rapport-' + R.b.cle + '.csv', '﻿' + L.map(r => r.map(q).join(';')).join('\n'), 'text/csv');
     dis('Rapport de ' + R.b.nom + ' exporté (' + (L.length - 1) + ' lignes)');
   }
 

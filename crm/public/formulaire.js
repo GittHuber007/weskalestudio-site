@@ -7,13 +7,13 @@ const TXT = {
   fr: { titre: 'Nous contacter', sous: n => 'Votre message arrive directement chez ' + n + '.', nom: 'Nom et prénom', entreprise: 'Entreprise (facultatif)', tel: 'Téléphone ou WhatsApp', email: 'E-mail',
     message: 'Votre demande', unDesDeux: 'Indiquez au moins un téléphone ou un e-mail.', accord: n => 'J’accepte que ' + n + ' utilise ces informations pour répondre à ma demande.',
     envoyer: 'Envoyer', envoi: 'Envoi…', okTitre: 'Message envoyé', okTexte: n => n + ' a bien reçu votre demande et vous recontactera.', autre: 'Envoyer un autre message', confid: 'Politique de confidentialité',
-    pied: n => 'Vos informations sont transmises à ' + n + ' par le CRM Weskale. Elles servent uniquement à traiter votre demande.', reessayer: 'Réessayer', chargement: 'Chargement…',
+    pied: n => 'Vos informations sont transmises à ' + n + ' par TopMove. Elles servent uniquement à traiter votre demande.', reessayer: 'Réessayer', chargement: 'Chargement…',
     err: { lien_invalide: 'Ce formulaire n’est plus actif.', trop_de_demandes: 'Trop de demandes depuis votre connexion. Réessayez dans quelques minutes.', trop_rapide: 'Un instant… vérifiez vos informations puis renvoyez.', reseau: 'Connexion impossible. Vérifiez votre réseau puis réessayez.', invalide: 'Une information est incorrecte.', erreur: 'Le service est momentanément indisponible. Réessayez plus tard.', indisponible: 'Le service est momentanément indisponible. Réessayez plus tard.', complet: 'Le service est momentanément indisponible. Réessayez plus tard.', trop_long: 'Votre message est trop long.' },
     champ: { nom: 'Indiquez votre nom.', telephone: 'Indiquez un téléphone valide (ou un e-mail).', email: 'Indiquez un e-mail valide.', message: 'Écrivez votre demande (1 000 caractères au plus).', entreprise: 'Nom d’entreprise trop long.', consentement: 'Cochez la case d’accord pour envoyer votre demande.' } },
   en: { titre: 'Contact us', sous: n => 'Your message goes straight to ' + n + '.', nom: 'Full name', entreprise: 'Company (optional)', tel: 'Phone or WhatsApp', email: 'Email',
     message: 'Your request', unDesDeux: 'Please give at least a phone number or an email.', accord: n => 'I agree that ' + n + ' may use this information to answer my request.',
     envoyer: 'Send', envoi: 'Sending…', okTitre: 'Message sent', okTexte: n => n + ' has received your request and will get back to you.', autre: 'Send another message', confid: 'Privacy policy',
-    pied: n => 'Your details are sent to ' + n + ' through the Weskale CRM. They are only used to handle your request.', reessayer: 'Try again', chargement: 'Loading…',
+    pied: n => 'Your details are sent to ' + n + ' through TopMove. They are only used to handle your request.', reessayer: 'Try again', chargement: 'Loading…',
     err: { lien_invalide: 'This form is no longer active.', trop_de_demandes: 'Too many requests from your connection. Please try again in a few minutes.', trop_rapide: 'One moment… check your details and send again.', reseau: 'Cannot connect. Check your network and try again.', invalide: 'Some information is incorrect.', erreur: 'The service is temporarily unavailable. Please try again later.', indisponible: 'The service is temporarily unavailable. Please try again later.', complet: 'The service is temporarily unavailable. Please try again later.', trop_long: 'Your message is too long.' },
     champ: { nom: 'Please enter your name.', telephone: 'Please enter a valid phone number (or an email).', email: 'Please enter a valid email.', message: 'Please write your request (1,000 characters max).', entreprise: 'Company name is too long.', consentement: 'Please tick the consent box to send your request.' } }
 };
@@ -43,7 +43,7 @@ function dessiner() {
   document.documentElement.lang = S.lang;
   document.title = T().titre + (S.info && S.info.nom ? ' · ' + S.info.nom : '');
   if (!S.info) return;
-  page.replaceChildren(S.entete ? h('div', { class: 'haut' }, h('div', { class: 'marque' }, h('img', { src: '../assets/logo-w-96.png', alt: '', width: 36, height: 36 }), h('b', {}, S.info.nom || 'Weskale CRM')), langues()) : h('div', { class: 'haut' }, h('span'), langues()));
+  page.replaceChildren(S.entete ? h('div', { class: 'haut' }, h('div', { class: 'marque' }, h('img', { src: '../assets/topmove-96.png', alt: '', width: 36, height: 36 }), h('b', {}, S.info.nom || 'TopMove')), langues()) : h('div', { class: 'haut' }, h('span'), langues()));
   if (S.info.erreur) { page.append(h('div', { class: 'bloc' }, h('p', { role: 'alert' }, T().err[S.info.erreur] || T().err.erreur),
     S.info.erreur !== 'lien_invalide' ? h('button', { class: 'btn btn--sec mt', type: 'button', onclick: charger }, T().reessayer) : null)); return; }
   if (S.fini) {

@@ -1,6 +1,7 @@
 /* CRM Weskale · module « Devis et factures » (devis.js, chargé après app.js).
    Utilise les globales d'app.js : D, esc, uid, sauver, journal, route, toast, projetDe, versIso, enMs, contact, CRM,
-   et si elles existent : automatismes, familleAuto, estExclu, raisonExclusion, DEVISES. L'étape du contact n'est jamais changée ici.
+   et si elles existent : automatismes, familleAuto, estExclu, raisonExclusion, DEVISES, deviseDefaut, changerEtape, rang, nomEtape.
+   L'étape du contact ne change qu'à « Marquer envoyé » d'un devis : passage à « Devis envoyé » par changerEtape (règles comprises).
    Montants en centimes entiers ; quantités, remises et taux en centièmes ; produits calculés en BigInt.
    Données : c.documents = [{ id, type, numero, date, lignes, total (centimes), devise, statut, … }],
    D.compteurs = { devis, facture } (dernier numéro attribué, AAAA-NNNN), D.reglages.emetteur. */
@@ -16,8 +17,12 @@
   const ISO = /^\d{4}-\d{2}-\d{2}$/;
   const NUM = /^(\d{4})-(\d{4,6})$/;
   const TYPES = ['devis', 'facture'];
-  const STATUTS = ['brouillon', 'envoye', 'paye', 'annule'];
-  const NOM_STATUT = { brouillon: 'Brouillon', envoye: 'Envoyé', paye: 'Payé', annule: 'Annulé' };
+  const STATUTS = ['brouillon', 'envoye', 'accepte', 'refuse', 'paye', 'annule'];
+  const NOM_STATUT = { brouillon: 'Brouillon', envoye: 'Envoyé', accepte: 'Accepté', refuse: 'Refusé', paye: 'Payé', annule: 'Annulé' };
+  /* Montant d'une ligne : 10 milliards au plus (en centimes). Au-delà, les calculs intermédiaires
+     approchaient la limite des nombres exacts de JavaScript et les cartes du PDF débordaient. */
+  const MAX_LIGNE = 1e12;
+  const MAX_VALIDITE = 365;
   const PARTS = ['total', 'acompte', 'solde'];
   const LOGO_DATA = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/;
   const LOGO_DEFAUT = 'assets/logo-doc.png';
@@ -41,6 +46,7 @@
       cetteFacture: 'Cette facture', reglement: 'Règlement', paiement: 'Paiement', notes: 'Notes', mentions: 'Mentions',
       accord: 'Bon pour accord : merci de nous renvoyer ce devis signé', date: 'Date', nom: 'Nom', signature: 'Signature', page: (i, n) => 'Page ' + i + ' sur ' + n,
       acompteLigne: 'Acompte à la commande', soldeLigne: 'Solde à la livraison', surDevis: (n, p) => 'Devis n° ' + n + (p ? ', ' + p : ''), aSaisir: 'Prestation à saisir',
+      payee: d => 'Payée' + (d ? ' le ' + d : ''),
       devises: { USD: 'dollars américains', EUR: 'euros', MAD: 'dirhams', AED: 'dirhams des Émirats', GBP: 'livres sterling' }
     },
     en: {
@@ -55,6 +61,7 @@
       cetteFacture: 'This invoice', reglement: 'Payment method', paiement: 'Payment', notes: 'Notes', mentions: 'Legal notice',
       accord: 'Accepted: please send this quote back to us, signed', date: 'Date', nom: 'Name', signature: 'Signature', page: (i, n) => 'Page ' + i + ' of ' + n,
       acompteLigne: 'Deposit on order', soldeLigne: 'Balance on delivery', surDevis: (n, p) => 'Quote No. ' + n + (p ? ', ' + p : ''), aSaisir: 'Item to enter',
+      payee: d => 'Paid' + (d ? ' on ' + d : ''),
       devises: { USD: 'US dollars', EUR: 'euros', MAD: 'Moroccan dirhams', AED: 'UAE dirhams', GBP: 'pounds sterling' }
     }
   };
@@ -96,19 +103,51 @@
     if (r && typeof r === 'object') return normEmetteur(r);
     return estProprio() ? { ...DEFAUT_WESKALE } : { ...VIDE_EMETTEUR };
   }
-  /* EIN américain (12-3456789) ou le mot « EIN » : jamais sur un document du propriétaire (règle de Mehdi). */
-  const RESSEMBLE_EIN = /\bEIN\b|\b\d{2}\s?-\s?\d{7}\b/;
-  function contientEin(o) { return estProprio() && RESSEMBLE_EIN.test(JSON.stringify(o)); }
+  /* EIN américain (deux chiffres, tiret, sept chiffres) ou le mot « EIN » : jamais sur un document du propriétaire
+     (règle de Mehdi). Le format reste bloqué partout, SAUF quand c'est visiblement un numéro de téléphone :
+     champ téléphone, mot « Tél », « Téléphone », « Phone », « Mobile »… juste avant, ou numéro qui suit
+     un indicatif « + ». Un numéro qui commence par 0 hors de ces cas reste bloqué : de vrais EIN commencent par 0. Chaque valeur est lue seule : le contexte d'un
+     champ ne déborde jamais sur le champ voisin. */
+  const EIN_MOT = /\bEIN\b/;
+  const EIN_NUM = /(^|\D)(\d{2})\s?-\s?\d{7}(?!\d)/g;
+  const AVANT_TEL = /(t[ée]l[ée]phone|telephone|\bt[ée]l\b|\btel\.|phone|mobile|portable|\bgsm\b|whats\s?app|\bfax\b)[^\d\n]{0,24}$/i;
+  function ressembleEin(v, champTel) {
+    const s = String(v == null ? '' : v);
+    if (EIN_MOT.test(s)) return true;
+    EIN_NUM.lastIndex = 0;
+    let m;
+    while ((m = EIN_NUM.exec(s))) {
+      const debut = m.index + m[1].length, avant = s.slice(Math.max(0, debut - 40), debut).split(/\r?\n/).pop();
+      if (/\+[\d\s().]*$/.test(avant) || champTel || AVANT_TEL.test(avant)) continue;
+      return true;
+    }
+    return false;
+  }
+  function contientEin(o) {
+    if (!estProprio()) return false;
+    let trouve = false;
+    const tour = (v, cle) => {
+      if (trouve) return;
+      if (typeof v === 'string') { if (ressembleEin(v, cle === 'telephone')) trouve = true; }
+      else if (v && typeof v === 'object') Object.keys(v).forEach(k => tour(v[k], k));
+    };
+    tour(o, '');
+    return trouve;
+  }
 
   /* ---------- nombres : centimes et centièmes ---------- */
+  /* Un seul séparateur suivi d'exactement trois chiffres : « 0,125 », « 12.345 ». */
+  const AMBIGU = /^\d+[.,]\d{3}$/;
+  const ambigu = v => AMBIGU.test(String(v ?? '').trim().replace(/[\s\u00a0\u202f']/g, ''));
   /* Lit « 1 500,50 », « 1500.5 », « 1,500.50 » → 150050 (centièmes). NaN si invalide. */
   function lire(v) {
     let s = String(v ?? '').trim().replace(/[\s  ']/g, '');
     if (!s) return 0;
     if (!/^\d[\d.,]*$/.test(s)) return NaN;
-    /* « 0,125 » ou « 2,500 » : une seule virgule suivie de trois chiffres est ambiguë (décimale à
-       trois chiffres ou milliers). On refuse plutôt que de multiplier le montant par mille. */
-    if (/^\d+,\d{3}$/.test(s)) return NaN;
+    /* « 0,125 », « 2,500 », « 0.125 » ou « 12.345 » : un seul séparateur (virgule OU point) suivi de trois
+       chiffres est ambigu (décimales ou milliers). On refuse plutôt que de multiplier le montant par mille.
+       « 1.234.567 » (plusieurs groupes) et « 1.234,50 » (décimales derrière) ne le sont pas : acceptés. */
+    if (AMBIGU.test(s)) return NaN;
     const i = Math.max(s.lastIndexOf(','), s.lastIndexOf('.'));
     let ent = s, dec = '';
     if (i >= 0 && s.length - i - 1 <= 2 && s.length - i - 1 > 0) { ent = s.slice(0, i); dec = s.slice(i + 1); }
@@ -174,6 +213,7 @@
     const o = d;
     o.type = TYPES.includes(d.type) ? d.type : 'devis';
     o.statut = STATUTS.includes(d.statut) ? d.statut : 'brouillon';
+    if (o.type === 'facture' && (o.statut === 'accepte' || o.statut === 'refuse')) o.statut = 'envoye';
     o.id = typeof d.id === 'string' && /^[\w-]{1,64}$/.test(d.id) ? d.id : uid();
     o.numero = texte(d.numero, 40);
     o.date = ISO.test(d.date || '') ? d.date : aujourdhui();
@@ -182,12 +222,15 @@
     o.lignes = (Array.isArray(d.lignes) ? d.lignes : []).filter(l => l && typeof l === 'object').map(l => ({ libelle: texte(l.libelle, 300), detail: texte(l.detail, 600), qte: entier(l.qte), pu: entier(l.pu) }));
     o.remise = d.remise && typeof d.remise === 'object' ? { mode: d.remise.mode === 'montant' ? 'montant' : 'pct', valeur: entier(d.remise.valeur) } : { mode: 'pct', valeur: 0 };
     o.tva = Math.min(entier(d.tva), 10000);
+    /* TVA d'une facture d'acompte ou de solde, au prorata de celle du devis (voir remplirDepuisDevis). */
+    if (d.tvaFixe && typeof d.tvaFixe === 'object') o.tvaFixe = { ht: entier(d.tvaFixe.ht), tva: entier(d.tvaFixe.tva), taux: entier(d.tvaFixe.taux) };
+    else delete o.tvaFixe;
     o.acompte = entier(d.acompte);
     o.validite = Math.max(1, entier(d.validite) || 30);
     o.echeance = ISO.test(d.echeance || '') ? d.echeance : '';
     o.part = PARTS.includes(d.part) ? d.part : 'total';
     o.client = d.client && typeof d.client === 'object' ? { titre: texte(d.client.titre, 200), details: texte(d.client.details, 800) } : { titre: '', details: '' };
-    ['objet', 'paiement', 'conditions', 'notes', 'devisId', 'devisNumero', 'envoyeLe', 'payeLe'].forEach(k => { o[k] = texte(d[k]); });
+    ['objet', 'paiement', 'conditions', 'notes', 'devisId', 'devisNumero', 'envoyeLe', 'payeLe', 'accepteLe', 'refuseLe'].forEach(k => { o[k] = texte(d[k]); });
     o.emetteur = normEmetteur(d.emetteur && typeof d.emetteur === 'object' ? d.emetteur : {});
     o.total = calculer(o).total;
     return o;
@@ -206,7 +249,11 @@
     const sousTotal = montants.reduce((a, b) => a + b, 0);
     const remise = d.remise.valeur ? Math.min(sousTotal, d.remise.mode === 'pct' ? mulDiv(sousTotal, Math.min(d.remise.valeur, 10000), 10000) : d.remise.valeur) : 0;
     const ht = sousTotal - remise;
-    const tva = d.tva ? mulDiv(ht, d.tva, 10000) : 0;
+    let tva = d.tva ? mulDiv(ht, d.tva, 10000) : 0;
+    /* Facture d'acompte ou de solde : la TVA est la part de celle du devis (au centime près du calcul direct),
+       tant que le HT et le taux n'ont pas été modifiés. Ainsi acompte + solde = total du devis, toujours. */
+    const f = d.tvaFixe;
+    if (d.tva && f && typeof f === 'object' && f.ht === ht && f.taux === d.tva && Number.isInteger(f.tva) && f.tva >= 0 && Math.abs(f.tva - tva) <= 2) tva = f.tva;
     return { montants, sousTotal, remise, ht, tva, total: ht + tva };
   }
   /* Part HT qui, avec la TVA, donne exactement le montant TTC voulu (à un centime près si impossible). */
@@ -230,12 +277,24 @@
     let n = 0;
     const m = NUM.exec((D.compteurs && D.compteurs[type]) || '');
     if (m && +m[1] === annee) n = +m[2];
+    /* Le compteur ne garde que le dernier numéro : après un document daté d'une autre année, le plus haut
+       numéro de l'année aurait été oublié, et redonné si son contact avait été supprimé. */
+    const pa = D.compteurs && D.compteurs.parAnnee && typeof D.compteurs.parAnnee === 'object' ? D.compteurs.parAnnee[type] : null;
+    if (pa && typeof pa === 'object') n = Math.max(n, entier(pa[annee]));
     const pris = new Set();
     tousDocs().forEach(d => { if (d.type === type) { pris.add(d.numero); const x = NUM.exec(d.numero || ''); if (x && +x[1] === annee) n = Math.max(n, +x[2]); } });
     if (type === 'devis') D.contacts.forEach(c => { if (c.projet && c.projet.devisNum) pris.add(String(c.projet.devisNum)); (c.projetsPasses || []).forEach(p => p && p.devisNum && pris.add(String(p.devisNum))); });
     let num;
     do { n++; num = annee + '-' + String(n).padStart(4, '0'); } while (pris.has(num));
     return num;
+  }
+
+  function noterNumero(type, numero) {
+    const x = NUM.exec(numero || ''); if (!x) return;
+    if (!D.compteurs.parAnnee || typeof D.compteurs.parAnnee !== 'object' || Array.isArray(D.compteurs.parAnnee)) D.compteurs.parAnnee = {};
+    const pa = D.compteurs.parAnnee;
+    if (!pa[type] || typeof pa[type] !== 'object' || Array.isArray(pa[type])) pa[type] = {};
+    pa[type][x[1]] = Math.max(entier(pa[type][x[1]]), +x[2]);
   }
 
   /* ---------- état de l'éditeur ---------- */
@@ -247,8 +306,12 @@
       clientTitre: d.client.titre, clientDetails: d.client.details, objet: d.objet,
       lignes: d.lignes.map(l => ({ libelle: l.libelle, detail: l.detail, qte: brut(l.qte), pu: brut(l.pu) })),
       remiseMode: d.remise.mode, remise: d.remise.valeur ? brut(d.remise.valeur) : '', tva: brut(d.tva),
-      acompte: d.type === 'devis' ? brut(d.acompte) : '', acompteAuto: false, validite: String(d.validite), echeance: d.echeance || plusJours(d.date, 15),
-      devisId: d.devisId || '', devisNumero: d.devisNumero || '', part: d.part, paiement: d.paiement, conditions: d.conditions, notes: d.notes
+      acompte: d.type === 'devis' ? brut(d.acompte) : '', validite: String(d.validite), echeance: d.echeance || plusJours(d.date, 15),
+      /* Acompte égal au pourcentage de l'espace : il suit le total si le brouillon change (avant, il gardait
+         l'ancien montant). Un acompte saisi à la main est gardé, avec un avertissement si le total change. */
+      acompteAuto: d.type === 'devis' && d.acompte > 0 && d.acompte === mulDiv(calculer(d).total, pctDefaut(), 100), total0: d.type === 'devis' ? calculer(d).total : null,
+      devisId: d.devisId || '', devisNumero: d.devisNumero || '', part: d.part, paiement: d.paiement, conditions: d.conditions, notes: d.notes,
+      tvaFixe: d.tvaFixe || null, payeLe: d.payeLe || ''
     };
   }
   function langueDefaut(c) {
@@ -266,36 +329,53 @@
     const cts = x => Math.round((Number(x) || 0) * 100);
     const acompte = !p.acomptePaye && cts(p.acompte) > 0 && cts(p.acompte) + cts(p.solde) === cts(c.valeur) ? cts(p.acompte) : 0;
     return {
-      id: '', numero: '', type, statut: 'brouillon', date: aujourdhui(), langue, devise: DEV.includes(c.devise) ? c.devise : 'USD',
+      /* Devise de la fiche si c'est un code ISO (CHF, CAD… compris), sinon la devise par défaut de l'espace. */
+      id: '', numero: '', type, statut: 'brouillon', date: aujourdhui(), langue,
+      devise: /^[A-Z]{3}$/.test(c.devise || '') ? c.devise : (typeof deviseDefaut === 'function' ? deviseDefaut() : 'EUR'),
       clientTitre: cl.titre, clientDetails: cl.details, objet: '',
       lignes: [{ libelle: '', detail: '', qte: '1', pu: '' }],
       remiseMode: 'pct', remise: '', tva: '0',
       acompte: '', acompteAuto: true,   /* l'acompte suit le total du nouveau document, pas celui du precedent */ validite: String(Number(p.devisValidite) > 0 ? Number(p.devisValidite) : 30),
-      echeance: plusJours(aujourdhui(), 15), devisId: '', devisNumero: '', part: 'total',
+      echeance: plusJours(aujourdhui(), 15), devisId: '', devisNumero: '', part: 'total', tvaFixe: null,
       paiement: langue === 'en' ? e.paiementEn : e.paiement, conditions: type === 'devis' ? (langue === 'en' ? e.conditionsEn : e.conditions) : '', notes: ''
     };
   }
   /* Facture préparée depuis un devis : total, acompte ou solde. */
   function remplirDepuisDevis(F, dv, part) {
-    const t = T[dv.langue], tot = calculer(dv).total, solde = tot - dv.acompte;
+    const t = T[dv.langue], kd = calculer(dv), tot = kd.total, solde = tot - dv.acompte;
     F.devisId = dv.id; F.devisNumero = dv.numero; F.part = part; F.langue = dv.langue; F.devise = dv.devise;
     F.clientTitre = dv.client.titre; F.clientDetails = dv.client.details; F.paiement = dv.paiement; F.tva = brut(dv.tva);
     if (part === 'total') {
       F.lignes = dv.lignes.map(l => ({ libelle: l.libelle, detail: l.detail, qte: brut(l.qte), pu: brut(l.pu) }));
       F.remiseMode = dv.remise.mode; F.remise = dv.remise.valeur ? brut(dv.remise.valeur) : '';
+      F.tvaFixe = null;
     } else {
+      /* HT et TVA au prorata du devis ; le solde prend le reste exact. Recalculer la TVA sur un HT arrondi
+         perdait un centime (TVA 7 % : 2 592,59 + 5 729,61 pour un devis de 8 322,21). */
       const ttc = part === 'acompte' ? dv.acompte : solde;
+      const tvaAc = tot > 0 && dv.tva ? mulDiv(kd.tva, Math.min(dv.acompte, tot), tot) : 0;
+      const tvaPart = dv.tva ? (part === 'acompte' ? tvaAc : kd.tva - tvaAc) : 0;
+      const ht = dv.tva ? ttc - tvaPart : ttc;
       const p = tot > 0 ? Math.round(ttc * 10000 / tot) : 0;
-      F.lignes = [{ libelle: part === 'acompte' ? t.acompteLigne : t.soldeLigne, detail: t.surDevis(dv.numero, p ? pct(p, dv.langue) : ''), qte: '1', pu: brut(horsTaxe(ttc, dv.tva)) }];
+      F.lignes = [{ libelle: part === 'acompte' ? t.acompteLigne : t.soldeLigne, detail: t.surDevis(dv.numero, p ? pct(p, dv.langue) : ''), qte: '1', pu: brut(ht) }];
       F.remiseMode = 'pct'; F.remise = '';
+      F.tvaFixe = dv.tva && ht >= 0 ? { ht, tva: tvaPart, taux: dv.tva } : null;
     }
   }
+  /* Part à facturer ensuite ; '' quand le devis est déjà entièrement facturé (total, ou acompte et solde). */
   function partSuggeree(c, dv) {
     const fs = docsDe(c).filter(d => d.type === 'facture' && d.devisId === dv.id && d.statut !== 'annule');
-    if (!dv.acompte || dv.acompte >= calculer(dv).total) return 'total';
+    if (fs.some(f => f.part === 'total')) return '';
+    if (!dv.acompte || dv.acompte >= calculer(dv).total) return fs.length ? '' : 'total';
     if (!fs.some(f => f.part === 'acompte')) return 'acompte';
     if (!fs.some(f => f.part === 'solde')) return 'solde';
-    return 'total';
+    return '';
+  }
+  /* Une autre facture (non annulée) couvre déjà cette part du devis : risque de facturer deux fois. */
+  function dejaFacture(c, devisId, part, saufId) {
+    if (!c || !devisId) return false;
+    return docsDe(c).some(d => d.type === 'facture' && d.devisId === devisId && d.statut !== 'annule' && d.id !== saufId &&
+      (d.part === 'total' || part === 'total' || d.part === part));
   }
 
   /* Formulaire → document chiffré + erreurs. */
@@ -311,13 +391,18 @@
       echeance: F.type === 'facture' && ISO.test(F.echeance) ? F.echeance : '', part: PARTS.includes(F.part) ? F.part : 'total',
       devisId: F.devisId || '', devisNumero: F.devisNumero || '', paiement: String(F.paiement || '').trim(), conditions: F.type === 'devis' ? String(F.conditions || '').trim() : '', notes: String(F.notes || '').trim()
     };
+    if (F.type === 'facture' && F.devisId && F.part !== 'total' && F.tvaFixe && typeof F.tvaFixe === 'object') d.tvaFixe = { ...F.tvaFixe };
+    d.statut = STATUTS.includes(d.statut) ? d.statut : 'brouillon'; d.payeLe = d.type === 'facture' && d.statut === 'paye' && ISO.test(F.payeLe || '') ? F.payeLe : '';
+    let ligneTrop = false, remiseTrop = false;
+    lignes.forEach((l, i) => { if (mulDiv(l.qte, l.pu, 100) > MAX_LIGNE) { ligneTrop = true; err.push('l' + i + 'pu'); l.pu = 0; } });
     const k = calculer(d);
+    if (d.remise.mode === 'montant' && d.remise.valeur > k.sousTotal) { remiseTrop = true; err.push('remise'); }
     if (d.type === 'devis') {
       d.acompte = F.acompteAuto ? mulDiv(k.total, pctDefaut(), 100) : num(F.acompte, 'acompte');
       if (d.acompte > k.total) err.push('acompte');
     }
     d.total = k.total;
-    return { d, k, err };
+    return { d, k, err, ligneTrop, remiseTrop };
   }
 
   /* ---------- rendu du document ---------- */
@@ -327,7 +412,8 @@
     const e = d.emetteur, logo = logoSrc(e.logo);
     const num = d.numero || '';
     const ref = [num ? '<b>' + esc(t.no + ' ' + num) + '</b>' : '<b class="dvd-provisoire">' + esc(t.no) + ' …</b>', esc(jour(d.date, d.langue)),
-      d.type === 'devis' ? esc(t.valable(d.validite)) : (d.devisNumero ? esc(t.devisNo + ' ' + d.devisNumero) : (d.echeance ? esc(t.echeance + ' ' + jour(d.echeance, d.langue)) : ''))].filter(Boolean).join('<br>');
+      d.type === 'devis' ? esc(t.valable(d.validite)) : (d.devisNumero ? esc(t.devisNo + ' ' + d.devisNumero) : (d.echeance ? esc(t.echeance + ' ' + jour(d.echeance, d.langue)) : '')),
+      d.type === 'facture' && d.statut === 'paye' ? '<b class="dvd-payee">' + esc(t.payee(jour(d.payeLe, d.langue))) + '</b>' : ''].filter(Boolean).join('<br>');
     const titre = premiere
       ? esc(t[d.type]) + '<br><em>' + esc(t.pour + ' ' + (d.client.titre || '…')) + '</em>'
       : esc(t[d.type]) + ' <em>' + esc(t.suite) + '</em>';
@@ -392,7 +478,9 @@
         '<div class="dvd-et"><b>' + esc(t.reglement) + '</b><span>' + lignesTexte(d.paiement || '') + '</span></div></div></section>' });
     }
     if (d.type === 'devis') {
-      const cs = conditions(d.conditions);
+      /* Une clause très longue (CGV collées d'un bloc) est coupée en morceaux de phrases entières :
+         sinon elle dépassait la page et la fin disparaissait à l'impression. */
+      const cs = conditions(d.conditions).flatMap(x => morceaux(x.texte).map((m, i) => ({ titre: i ? '' : x.titre, texte: m })));
       if (!fr && d.paiement) cs.unshift({ titre: t.paiement, texte: d.paiement });
       /* Comme le modèle : 3 colonnes équilibrées, l'ordre est gardé ; par paquets de 6 pour pouvoir changer de page. */
       for (let i = 0; i < cs.length; i += 6) {
@@ -410,6 +498,19 @@
       if (infos.length) B.push({ html: '<section class="dvd-infos dvd-infos--' + infos.length + '">' + infos.map(([a, b]) => '<div><h2>' + esc(a) + '</h2><p>' + lignesTexte(b) + '</p></div>').join('') + '</section>', bas: true });
     }
     return B;
+  }
+  /* Texte → morceaux de max caractères au plus, coupés après une phrase (sinon après un mot). */
+  function morceaux(s, max = 600) {
+    s = String(s || '');
+    if (s.length <= max) return [s];
+    const out = []; let cur = '';
+    (s.match(/[^.!?;]+[.!?;]*\s*/g) || [s]).forEach(ph => {
+      if (cur && (cur + ph).length > max) { out.push(cur.trim()); cur = ''; }
+      while (ph.length > max) { const i = ph.lastIndexOf(' ', max); const n = i > max / 2 ? i : max; out.push(ph.slice(0, n).trim()); ph = ph.slice(n); }
+      cur += ph;
+    });
+    if (cur.trim()) out.push(cur.trim());
+    return out.filter(Boolean);
   }
   /* Coupe une suite de conditions en 3 colonnes contiguës dont la plus haute est la plus basse possible. */
   function colonnes(cs) {
@@ -431,9 +532,13 @@
     const pages = [];
     const nouvelle = () => {
       const cadre = frag('<div class="dv-cadre"><article class="dvd-feuille">' + tete(d, t, !pages.length) + '<div class="dvd-corps"></div>' + pied(d) + '</article></div>');
+      /* Place du « Page i sur n » réservée PENDANT la mise en pages : posé après coup dans un pied vide
+         (émetteur sans nom ni site), il rehaussait le pied et la page débordait de 2 à 3 px. */
+      cadre.querySelector('.dvd-num').textContent = t.page(88, 88);
       cible.appendChild(cadre); pages.push(cadre); return cadre.querySelector('.dvd-corps');
     };
     const deborde = corps => corps.scrollHeight > corps.clientHeight + 1;
+    let trop = false;
     let corps = nouvelle();
     blocs(d, k, t).forEach(b => {
       if (b.table) {
@@ -457,8 +562,10 @@
       const el = frag(b.html);
       corps.appendChild(el);
       if (deborde(corps) && corps.children.length > 1) { el.remove(); corps = nouvelle(); corps.appendChild(el); }
+      if (deborde(corps) && corps.children.length === 1) trop = true;   /* bloc plus haut qu'une page, même seul */
     });
-    if (pages.length > 1) pages.forEach((p, i) => { p.querySelector('.dvd-num').textContent = t.page(i + 1, pages.length); });
+    pages.forEach((p, i) => { p.querySelector('.dvd-num').textContent = pages.length > 1 ? t.page(i + 1, pages.length) : ''; });
+    paginer.trop = trop;
     return pages.length;
   }
 
@@ -515,6 +622,8 @@
       '<label class="dv-l-q"><span class="mono">Qté</span><input class="champ" data-l="qte" value="' + esc(l.qte) + '" inputmode="decimal"></label>' +
       '<label class="dv-l-pu"><span class="mono">Prix unitaire</span><input class="champ" data-l="pu" value="' + esc(l.pu) + '" inputmode="decimal" placeholder="0"></label>' +
       '<p class="dv-l-mt" data-l-mt></p>' +
+      '<span class="dv-l-ordre"><button type="button" class="mini" data-dv-monter="' + i + '" aria-label="Monter la ligne ' + (i + 1) + '" title="Monter"' + (i ? '' : ' disabled') + '>↑</button>' +
+      '<button type="button" class="mini" data-dv-descendre="' + i + '" aria-label="Descendre la ligne ' + (i + 1) + '" title="Descendre"' + (i < F.lignes.length - 1 ? '' : ' disabled') + '>↓</button></span>' +
       '<button type="button" class="mini dv-l-suppr" data-dv-suppr="' + i + '" aria-label="Supprimer la ligne ' + (i + 1) + '">×</button></div>').join('') ||
       '<p class="vide">Aucune ligne.</p>';
   }
@@ -585,10 +694,11 @@
         if (F.type === 'devis' && F.conditions.trim() === (C[avant] || '').trim()) F.conditions = C[F.langue] || '';
         reForm(c);
       } else if (f === 'devise') { F.devise = x.value; reForm(c); }
+      else if (f === 'validite') { borneValidite(true); }
       else if (f === 'devisId' || f === 'part') {
         F[f] = x.value;
         const dv = F.devisId ? docsDe(c).find(d => d.id === F.devisId) : null;
-        if (dv) remplirDepuisDevis(F, dv, f === 'devisId' ? partSuggeree(c, dv) : F.part);
+        if (dv) remplirDepuisDevis(F, dv, f === 'devisId' ? (partSuggeree(c, dv) || 'total') : F.part);
         else { F.devisNumero = ''; F.part = 'total'; }
         reForm(c);
       }
@@ -599,6 +709,16 @@
       const F = DV.F;
       if (b.hasAttribute('data-dv-ligne')) { F.lignes.push({ libelle: '', detail: '', qte: '1', pu: '' }); reLignes(); focusDerniere(); }
       else if (b.dataset.dvSuppr != null) { F.lignes.splice(+b.dataset.dvSuppr, 1); reLignes(); }
+      else if (b.dataset.dvMonter != null || b.dataset.dvDescendre != null) {
+        const i = +(b.dataset.dvMonter != null ? b.dataset.dvMonter : b.dataset.dvDescendre), j = b.dataset.dvMonter != null ? i - 1 : i + 1;
+        if (!F.lignes[i] || !F.lignes[j]) return;
+        [F.lignes[i], F.lignes[j]] = [F.lignes[j], F.lignes[i]];
+        reLignes();
+        /* Le focus suit la ligne déplacée (ou reste sur le bouton s'il est encore actif). */
+        const n = $('.dv-ligne[data-i="' + j + '"] [data-dv-' + (b.dataset.dvMonter != null ? 'monter' : 'descendre') + ']');
+        const m = n && !n.disabled ? n : $('.dv-ligne[data-i="' + j + '"] [data-dv-' + (b.dataset.dvMonter != null ? 'descendre' : 'monter') + ']');
+        if (m) m.focus();
+      }
       else if (b.hasAttribute('data-dv-50')) { F.acompteAuto = true; }
       else return;
       sali(); apercu();
@@ -618,6 +738,18 @@
     const lien = $('[data-dv-alerte-emetteur] a', form);
     if (lien) lien.addEventListener('click', ev => { if (!fermer()) ev.preventDefault(); });
   }
+  /* Validité d'un devis : 1 à 365 jours. Le champ montre la valeur retenue, et un message le dit. */
+  function borneValidite(dire) {
+    const F = DV.F; if (!F || F.type !== 'devis') return;
+    const brutV = String(F.validite == null ? '' : F.validite).trim(), n = parseInt(brutV, 10);
+    let v = n, msg = '';
+    if (!Number.isFinite(n) || n < 1) { v = 30; msg = brutV ? 'Validité invalide : 30 jours retenus.' : ''; }
+    else if (n > MAX_VALIDITE) { v = MAX_VALIDITE; msg = 'Validité ramenée à ' + MAX_VALIDITE + ' jours, le maximum.'; }
+    if (String(v) === brutV) return;
+    F.validite = String(v);
+    const x = $('.dv-form [data-f="validite"]'); if (x) x.value = F.validite;
+    if (dire && msg) toast(msg);
+  }
   function sali() { if (!DV.lecture) { DV.sale = true; majEtat(); } }
   function reLignes() { const z = $('[data-dv-lignes]'); if (z) z.innerHTML = htmlLignes(); }
   function reForm(c) { const f = $('.dv-form'); if (f) { const y = f.scrollTop; f.innerHTML = htmlForm(c); f.scrollTop = y; } }
@@ -627,7 +759,7 @@
     clearTimeout(DV.minuteur);
     const go = () => {
       if (!DV.ouvert) return;
-      const { d, k, err } = compiler(DV.F);
+      const { d, k, err, ligneTrop, remiseTrop } = compiler(DV.F);
       d.emetteur = emetteur();
       if (DV.F.id) { const c = contact(DV.contactId), ex = c && docsDe(c).find(x => x.id === DV.F.id); if (ex && DV.lecture) d.emetteur = { ...ex.emetteur, logo: emetteur().logo }; }
       if (!d.numero) d.numero = '';
@@ -640,8 +772,29 @@
       $$('.dv-form [aria-invalid]').forEach(x => x.removeAttribute('aria-invalid'));
       err.forEach(e => { const m = /^l(\d+)(qte|pu)$/.exec(e); const x = m ? $('.dv-ligne[data-i="' + m[1] + '"] [data-l="' + m[2] + '"]') : $('.dv-form [data-f="' + e + '"]'); if (x) x.setAttribute('aria-invalid', 'true'); });
       const r = $('[data-dv-resume]');
+      const F = DV.F, autres = err.filter(x => x !== 'acompte' && !(remiseTrop && x === 'remise') && !(ligneTrop && /^l\d+pu$/.test(x)));
+      const avis = [];
+      if (d.type === 'devis' && !DV.lecture) {
+        const v = parseInt(F.validite, 10);
+        if (Number.isFinite(v) && v > MAX_VALIDITE) avis.push('Validité ramenée à ' + MAX_VALIDITE + ' jours, le maximum.');
+        if (!F.acompteAuto && d.acompte > 0 && F.total0 != null && k.total !== F.total0 && k.total > 0 && d.acompte <= k.total)
+          avis.push('Le total a changé : l’acompte reste à ' + argent(d.acompte, d.devise, 'fr') + ' (' + pct(Math.round(d.acompte * 10000 / k.total), 'fr') + ' du total). « ' + pctDefaut() + ' % » le recalcule.');
+      }
+      if (d.type === 'facture' && !DV.lecture && F.devisId && dejaFacture(contact(DV.contactId), F.devisId, F.part, F.id))
+        avis.push('Attention : ce devis a déjà une facture pour ' + (F.part === 'acompte' ? 'l’acompte' : F.part === 'solde' ? 'le solde' : 'tout ou partie du montant') + '. Vérifie avant d’en faire une deuxième.');
       if (r) r.innerHTML = '<span>Total <b>' + esc(argent(k.total, d.devise, 'fr')) + '</b></span><span class="mono">' + n + ' page' + (n > 1 ? 's' : '') + ' A4</span>' +
-        (err.length ? '<span class="dv-err">' + (err.includes('acompte') ? 'L’acompte dépasse le total. ' : '') + (err.some(x => x !== 'acompte') ? 'Un montant est mal saisi (chiffres seulement, virgule pour les centimes).' : '') + '</span>' : '');
+        (err.length ? '<span class="dv-err">' + (err.includes('acompte') ? 'L’acompte dépasse le total. ' : '') +
+          (remiseTrop ? 'La remise (' + esc(argent(d.remise.valeur, d.devise, 'fr')) + ') dépasse le sous-total (' + esc(argent(k.sousTotal, d.devise, 'fr')) + '). ' : '') +
+          (ligneTrop ? 'Le montant d’une ligne dépasse ' + esc(argent(MAX_LIGNE, d.devise, 'fr')) + ', le maximum. ' : '') +
+          (autres.length ? (() => {
+            /* Valeur saisie derrière chaque champ en erreur : « 12.345 » mérite un message à part. */
+            const brut = ch => { const m = /^l(\d+)(qte|pu)$/.exec(ch); return m ? ((F.lignes || [])[m[1]] || {})[m[2]] : F[ch]; };
+            const amb = autres.map(brut).filter(ambigu);
+            return amb.length ? 'Montant ambigu : « ' + esc(String(amb[0]).trim()) + ' » peut se lire en milliers ou en décimales. Écris 12345 pour des milliers, ou 12,35 (deux chiffres au plus après la virgule) pour des centimes.' +
+              (amb.length < autres.length ? ' Un autre montant est mal saisi.' : '') : 'Un montant est mal saisi (chiffres seulement, virgule pour les centimes).';
+          })() : '') + '</span>' : '') +
+        avis.map(a => '<span class="dv-err dv-avis">' + esc(a) + '</span>').join('') +
+        (paginer.trop ? '<span class="dv-err" data-dv-trop>Un texte est plus haut qu’une page A4 : sa fin serait coupée à l’impression. Raccourcis-le ou coupe-le en plusieurs paragraphes.</span>' : '');
     };
     if (tout) { polices().then(go); } else DV.minuteur = setTimeout(go, 90);
   }
@@ -661,9 +814,12 @@
   function enregistrer() {
     if (!DV.ouvert || DV.lecture) return false;
     const c = contact(DV.contactId); if (!c) { toast('Contact introuvable'); return false; }
-    const { d, err } = compiler(DV.F);
+    borneValidite(false);
+    const { d, err, ligneTrop, remiseTrop } = compiler(DV.F);
     d.lignes = d.lignes.filter(l => l.libelle || l.pu);
     if (contientEin({ d, e: emetteur() })) { toast('Sécurité : un numéro EIN apparaît dans le document. Enregistrement bloqué.'); return false; }
+    if (remiseTrop) { toast('La remise dépasse le sous-total : corrige-la'); apercu(); return false; }
+    if (ligneTrop) { toast('Le montant d’une ligne dépasse ' + argent(MAX_LIGNE, d.devise, 'fr') + ' : corrige la ligne en rouge'); apercu(); return false; }
     if (err.some(x => x !== 'acompte')) { toast('Corrige les montants signalés en rouge'); apercu(); return false; }
     if (!d.lignes.length || d.lignes.some(l => !l.libelle)) { toast(d.lignes.length ? 'Chaque ligne a besoin d’un libellé' : 'Ajoute au moins une ligne'); return false; }
     if (!d.client.titre) { toast('Indique le nom du client sur le document'); return false; }
@@ -681,6 +837,7 @@
       if (!NUM.test(d.numero) || tousDocs().some(x => x.type === d.type && x.numero === d.numero)) { toast('Numéro ' + d.numero + ' déjà pris : enregistrement refusé'); return false; }
       if (!D.compteurs || typeof D.compteurs !== 'object') D.compteurs = {};
       D.compteurs[d.type] = d.numero;
+      noterNumero(d.type, d.numero);
     }
     d.maj = Date.now();
     const nom = (d.type === 'devis' ? 'Devis' : 'Facture') + ' n° ' + d.numero;
@@ -691,7 +848,7 @@
     journal(c.id, 'note', nom + (ex ? ' modifié' : ' créé') + ' · ' + argent(d.total, d.devise, 'fr') + (note ? ' · ' + note : ''));
     c.maj = Date.now();
     sauver();
-    DV.F.id = d.id; DV.F.numero = d.numero; DV.F.statut = d.statut; DV.sale = false;
+    DV.F.id = d.id; DV.F.numero = d.numero; DV.F.statut = d.statut; DV.sale = false; if (d.type === 'devis') DV.F.total0 = d.total;
     const n = $('[data-dv-numero]'); if (n) n.value = d.numero;
     const barre = $('.dv-barre__actions');
     if (barre && !$('[data-dv-dupliquer]', barre)) $('[data-dv-imprimer]', barre).insertAdjacentHTML('beforebegin', '<button type="button" class="btn" data-dv-dupliquer>Dupliquer</button>');
@@ -745,43 +902,130 @@
   /* ---------- actions sur un document ---------- */
   function dupliquer(c, d) {
     const F = formDepuisDoc(d);
-    F.id = ''; F.numero = ''; F.statut = 'brouillon'; F.date = aujourdhui(); F.echeance = plusJours(F.date, 15);
+    F.id = ''; F.numero = ''; F.statut = 'brouillon'; F.date = aujourdhui(); F.echeance = plusJours(F.date, 15); F.payeLe = '';
     ouvrir(c, F, false); DV.sale = true; majEtat();
   }
   function factureDepuis(c, dv) {
+    const part = partSuggeree(c, dv);
+    if (!part) {
+      if (!confirm('Le devis n° ' + dv.numero + ' est déjà entièrement facturé.\nCréer une facture libre, sans lien avec ce devis ?')) return;
+      ouvrir(c, nouveauForm(c, 'facture'), false); return;
+    }
     const F = nouveauForm(c, 'facture');
-    remplirDepuisDevis(F, dv, partSuggeree(c, dv));
+    remplirDepuisDevis(F, dv, part);
     ouvrir(c, F, false); DV.sale = true; majEtat();
   }
   function changerStatut(c, d, statut) {
     const nom = (d.type === 'devis' ? 'Devis' : 'Facture') + ' n° ' + d.numero;
+    if (statut === 'impaye') { remettreImpayee(c, d, nom); return; }
+    if (statut === 'accepte' || statut === 'refuse' || statut === 'renvoye') { reponseDevis(c, d, statut, nom); return; }
     if (statut === 'annule' && !confirm('Annuler ' + nom + ' ? Il reste dans la liste, marqué annulé.')) return;
+    /* Un clic de trop sur « Marquer payé » figeait la facture : on demande, et « Remettre impayée » existe. */
+    if (statut === 'paye' && !confirm('Marquer ' + nom + ' comme payée (' + argent(d.total, d.devise, 'fr') + ') ?\nElle passe en lecture seule ; « Remettre impayée » reste possible.')) return;
     d.statut = statut; d.maj = Date.now();
-    const p = c.projet;
+    let p = c.projet, plus = '';
     /* Un devis annule ne doit plus etre attendu dans l'argent du client. Si un paiement est deja note,
        on ne touche a rien et on le dit : c'est a l'humain de trancher. */
     if (statut === 'annule' && d.type === 'devis' && p && String(p.devisNum) === d.numero) {
-      if (p.acomptePaye || p.soldePaye) toast('Devis annule. Un paiement est note dans le suivi : verifie « Devis et paiements ».');
-      else { p.devisNum = ''; p.devisEnvoi = ''; p.acompte = 0; p.solde = 0; c.valeur = 0; }
+      if (p.acomptePaye || p.soldePaye) toast('Devis annulé. Un paiement est noté dans le suivi : vérifie « Devis et paiements ».');
+      else {
+        p.devisNum = ''; p.devisEnvoi = ''; p.acompte = 0; p.solde = 0; c.valeur = 0;
+        /* La version précédente encore valable (v1 envoyée, v2 annulée) reprend le suivi du client. */
+        const prec = docsDe(c).filter(x => x.type === 'devis' && x.statut !== 'annule' && x.statut !== 'refuse' && x.id !== d.id).sort((a, z) => (z.cree || 0) - (a.cree || 0))[0];
+        if (prec) {
+          const note = majSuivi(c, prec);
+          if (!/non modifié/.test(note)) {
+            p.devisEnvoi = prec.envoyeLe || prec.date;
+            plus = ' · suivi repris du devis n° ' + prec.numero;
+          }
+        }
+      }
     }
     if (statut === 'envoye') {
       d.envoyeLe = aujourdhui();
-      if (d.type === 'devis' && p && String(p.devisNum) === d.numero) { p.devisEnvoi = d.envoyeLe; if (typeof automatismes === 'function') automatismes(c); }
+      if (d.type === 'devis' && p && String(p.devisNum) === d.numero) p.devisEnvoi = d.envoyeLe;
+      /* Un devis envoyé fait passer l'affaire à « Devis envoyé » si elle est avant : changerEtape déclenche
+         les règles d'automatisation et les relances, comme un passage à la main. Jamais de retour en arrière. */
+      if (d.type === 'devis' && c.etape !== 'perdu' && typeof changerEtape === 'function' && typeof rang === 'function' &&
+          rang(c.etape) >= 0 && rang('devis') >= 0 && rang(c.etape) < rang('devis')) {
+        changerEtape(c, 'devis', true, true);
+        p = c.projet;
+        plus = ' · affaire passée à « ' + (typeof nomEtape === 'function' ? nomEtape('devis') : 'Devis envoyé') + ' »';
+      }
+      if (d.type === 'devis' && p && String(p.devisNum) === d.numero && typeof automatismes === 'function') automatismes(c);
     }
     if (statut === 'paye') {
       d.payeLe = aujourdhui();
-      const dv = d.devisId ? docParId(d.devisId) : null, k = d.part === 'acompte' ? 'acomptePaye' : d.part === 'solde' ? 'soldePaye' : '';
-      if (k && dv && p && String(p.devisNum) === dv.numero && !p[k] && confirm('Noter aussi ' + (k === 'acomptePaye' ? 'l’acompte' : 'le solde') + ' comme reçu dans le suivi du client ?')) {
-        p[k] = versIso(Date.now());
-        journal(c.id, 'note', (k === 'acomptePaye' ? 'Acompte' : 'Solde') + ' reçu : ' + argent(d.total, d.devise, 'fr'));
-        if (k === 'acomptePaye') {   /* l'étape du contact ne change pas toute seule */
+      const dv = d.devisId ? docParId(d.devisId) : null;
+      /* Facture du total : l'acompte ET le solde sont réglés (sinon la fiche réclamait encore l'acompte). */
+      const ks = d.part === 'acompte' ? ['acomptePaye'] : d.part === 'solde' ? ['soldePaye'] : ['acomptePaye', 'soldePaye'];
+      const aNoter = dv && p && String(p.devisNum) === dv.numero ? ks.filter(k => !p[k]) : [];
+      const quoi = aNoter.length === 2 ? 'l’acompte et le solde' : aNoter[0] === 'acomptePaye' ? 'l’acompte' : 'le solde';
+      if (aNoter.length && confirm('Noter aussi ' + quoi + ' comme reçu' + (aNoter.length === 2 ? 's' : '') + ' dans le suivi du client ?')) {
+        aNoter.forEach(k => { p[k] = versIso(Date.now()); });
+        journal(c.id, 'note', (aNoter.length === 2 ? 'Acompte et solde reçus' : aNoter[0] === 'acomptePaye' ? 'Acompte reçu' : 'Solde reçu') + ' : ' + argent(d.total, d.devise, 'fr'));
+        if (aNoter.includes('acomptePaye')) {   /* l'étape du contact ne change pas toute seule */
           if (typeof familleAuto === 'function') D.taches.filter(t => t.contact === c.id && !t.fait && ['acompte', 'devis'].includes(familleAuto(t.auto))).forEach(t => { t.fait = true; });
         }
       }
     }
-    journal(c.id, 'note', nom + ' : ' + NOM_STATUT[statut].toLowerCase());
+    journal(c.id, 'note', nom + ' : ' + NOM_STATUT[statut].toLowerCase() + plus);
     c.maj = Date.now(); sauver(); route();
-    toast(nom + ' : ' + NOM_STATUT[statut].toLowerCase());
+    toast(nom + ' : ' + NOM_STATUT[statut].toLowerCase() + plus);
+  }
+  /* Réponse du client à un devis envoyé : accepté ou refusé. Un refus peut être retiré (« Remettre envoyé »).
+     Accepté : si c'est le devis suivi sur la fiche, il est noté signé, comme la case « Devis signé ».
+     Refusé : la personne choisit si l'affaire passe à « Perdu ». */
+  function reponseDevis(c, d, statut, nom) {
+    if (d.type !== 'devis') return;
+    if (statut === 'renvoye') {
+      if (d.statut !== 'refuse' || !confirm('Remettre ' + nom + ' en « Envoyé » (réponse du client retirée) ?')) return;
+      d.statut = 'envoye'; d.maj = Date.now();
+      journal(c.id, 'note', nom + ' : réponse retirée, de nouveau envoyé');
+      c.maj = Date.now(); sauver(); route(); toast(nom + ' : de nouveau envoyé'); return;
+    }
+    if (d.statut !== 'envoye' && d.statut !== 'brouillon') return;
+    const p = c.projet, suivi = !!(p && String(p.devisNum) === d.numero);
+    let plus = '';
+    if (statut === 'accepte') {
+      if (!confirm('Noter ' + nom + ' comme accepté par le client ?' + (suivi ? '\nLa fiche le note aussi « Devis signé ».' : ''))) return;
+      d.statut = 'accepte'; d.accepteLe = aujourdhui();
+      if (suivi) {
+        if (!p.signe) p.signe = versIso(Date.now());
+        if (typeof changerEtape === 'function' && typeof rang === 'function' && c.etape !== 'perdu' && rang(c.etape) >= 0 && rang('signe') >= 0 && rang(c.etape) < rang('signe')) {
+          changerEtape(c, 'signe', true, true);
+          plus = ' · affaire passée à « ' + (typeof nomEtape === 'function' ? nomEtape('signe') : 'Devis signé') + ' »';
+        }
+        if (typeof familleAuto === 'function') D.taches.filter(t => t.contact === c.id && !t.fait && familleAuto(t.auto) === 'devis').forEach(t => { t.fait = true; });
+        if (typeof automatismes === 'function') automatismes(c);
+      }
+    } else {
+      if (!confirm('Noter ' + nom + ' comme refusé par le client ? Il reste dans la liste.')) return;
+      d.statut = 'refuse'; d.refuseLe = aujourdhui();
+      if (suivi && c.etape !== 'perdu' && typeof changerEtape === 'function' && confirm('Passer aussi l’affaire à « Perdu » ?')) {
+        changerEtape(c, 'perdu', true, true);
+        plus = ' · affaire passée à « Perdu »';
+      }
+    }
+    d.maj = Date.now();
+    journal(c.id, 'note', nom + ' : ' + NOM_STATUT[d.statut].toLowerCase() + ' par le client' + plus);
+    c.maj = Date.now(); sauver(); route();
+    toast(nom + ' : ' + NOM_STATUT[d.statut].toLowerCase() + plus);
+  }
+  /* « Marquer payé » par erreur : la facture redevient envoyée (ou brouillon si elle n'a jamais été envoyée). */
+  function remettreImpayee(c, d, nom) {
+    if (d.type !== 'facture' || d.statut !== 'paye') return;
+    if (!confirm('Remettre ' + nom + ' impayée ?')) return;
+    d.statut = d.envoyeLe ? 'envoye' : 'brouillon'; d.payeLe = ''; d.maj = Date.now();
+    const dv = d.devisId ? docParId(d.devisId) : null, p = c.projet;
+    const ks = (d.part === 'acompte' ? ['acomptePaye'] : d.part === 'solde' ? ['soldePaye'] : ['acomptePaye', 'soldePaye']).filter(k => dv && p && String(p.devisNum) === dv.numero && p[k]);
+    if (ks.length && confirm('Retirer aussi ' + (ks.length === 2 ? 'l’acompte et le solde' : ks[0] === 'acomptePaye' ? 'l’acompte' : 'le solde') + ' du suivi du client (noté reçu) ?')) {
+      ks.forEach(k => { p[k] = ''; });
+      if (typeof automatismes === 'function') automatismes(c);
+    }
+    journal(c.id, 'note', nom + ' : remise impayée');
+    c.maj = Date.now(); sauver(); route();
+    toast(nom + ' : remise impayée');
   }
 
   /* ---------- fiche contact : boutons et liste « Documents » ---------- */
@@ -792,15 +1036,18 @@
       const b = (attr, txt, cls = '') => '<button type="button" class="btn btn--petit ' + cls + '" ' + attr + '="' + esc(d.id) + '">' + txt + '</button>';
       const actions = [b('data-dv-ouvrir', d.statut === 'brouillon' ? 'Ouvrir' : 'Voir'), b('data-dv-dup', 'Dupliquer')];
       if (d.statut === 'brouillon') actions.push(b('data-dv-envoye', 'Marquer envoyé'));
+      if (d.type === 'devis' && d.statut === 'envoye') actions.push(b('data-dv-accepte', 'Accepté'), b('data-dv-refuse', 'Refusé'));
+      if (d.type === 'devis' && d.statut === 'refuse') actions.push(b('data-dv-renvoye', 'Remettre envoyé'));
       if (d.type === 'facture' && (d.statut === 'brouillon' || d.statut === 'envoye')) actions.push(b('data-dv-paye', 'Marquer payé'));
+      if (d.type === 'facture' && d.statut === 'paye') actions.push(b('data-dv-impaye', 'Remettre impayée'));
       /* « → Facture » ne recopiait pas le devis : il ouvre la facture SUIVANTE (acompte, puis solde).
          Le bouton le dit maintenant, pour qu'on sache ce qui va s'ouvrir avant de cliquer. */
-      if (d.type === 'devis' && d.statut !== 'annule') {
+      if (d.type === 'devis' && d.statut !== 'annule' && d.statut !== 'refuse') {
         const part = partSuggeree(c, d);
-        actions.push(b('data-dv-facture', part === 'acompte' ? '→ Facturer l’acompte' : part === 'solde' ? '→ Facturer le solde' : '→ Facturer le total', 'btn--lime'));
+        if (part) actions.push(b('data-dv-facture', part === 'acompte' ? '→ Facturer l’acompte' : part === 'solde' ? '→ Facturer le solde' : '→ Facturer le total', 'btn--lime'));
       }
       if (d.statut !== 'annule' && d.statut !== 'paye') actions.push(b('data-dv-annule', 'Annuler', 'btn--danger'));
-      const tag = d.statut === 'paye' ? 'tag--lime' : d.statut === 'envoye' ? 'tag--etape' : d.statut === 'annule' ? 'dv-tag-annule' : '';
+      const tag = d.statut === 'paye' || d.statut === 'accepte' ? 'tag--lime' : d.statut === 'envoye' ? 'tag--etape' : d.statut === 'annule' ? 'dv-tag-annule' : d.statut === 'refuse' ? 'dv-tag-refuse' : '';
       return '<div class="ligne dv-doc" data-doc="' + esc(d.id) + '"><div class="ligne__t"><b>' + esc(nom) + '</b><small>' + esc(jour(d.date, 'fr')) + ' · ' + esc(argent(d.total, d.devise, 'fr')) +
         (d.type === 'facture' && d.part !== 'total' ? ' · ' + (d.part === 'acompte' ? 'acompte' : 'solde') : '') + (d.devisNumero ? ' · devis n° ' + esc(d.devisNumero) : '') +
         ' <span class="tag ' + tag + '">' + esc(NOM_STATUT[d.statut]) + '</span></small></div><div class="dv-doc__actions">' + actions.join('') + '</div></div>';
@@ -823,20 +1070,24 @@
       const type = b.dataset.dvCreer;
       if (typeof estExclu === 'function' && estExclu(c) && !confirm((typeof raisonExclusion === 'function' ? raisonExclusion(c) : 'Contact exclu') + '. Créer quand même un document ?')) return;
       if (type === 'facture') {
-        const dv = docsDe(c).filter(d => d.type === 'devis' && d.statut !== 'annule').sort((a, z) => (z.cree || 0) - (a.cree || 0))[0];
+        const dv = docsDe(c).filter(d => d.type === 'devis' && d.statut !== 'annule' && d.statut !== 'refuse').sort((a, z) => (z.cree || 0) - (a.cree || 0))[0];
         if (dv) { factureDepuis(c, dv); return; }
       }
       ouvrir(c, nouveauForm(c, type), false);
     });
     $('.dv-docs', vue).addEventListener('click', ev => {
       const b = ev.target.closest('button'); if (!b) return;
-      const d = docsDe(c).find(x => x.id === (b.dataset.dvOuvrir || b.dataset.dvDup || b.dataset.dvEnvoye || b.dataset.dvPaye || b.dataset.dvFacture || b.dataset.dvAnnule)); if (!d) return;
+      const d = docsDe(c).find(x => x.id === (b.dataset.dvOuvrir || b.dataset.dvDup || b.dataset.dvEnvoye || b.dataset.dvPaye || b.dataset.dvImpaye || b.dataset.dvFacture || b.dataset.dvAnnule || b.dataset.dvAccepte || b.dataset.dvRefuse || b.dataset.dvRenvoye)); if (!d) return;
       if (b.dataset.dvOuvrir) ouvrir(c, formDepuisDoc(d), d.statut !== 'brouillon');
       else if (b.dataset.dvDup) dupliquer(c, d);
       else if (b.dataset.dvEnvoye) changerStatut(c, d, 'envoye');
       else if (b.dataset.dvPaye) changerStatut(c, d, 'paye');
+      else if (b.dataset.dvImpaye) changerStatut(c, d, 'impaye');
       else if (b.dataset.dvFacture) factureDepuis(c, d);
       else if (b.dataset.dvAnnule) changerStatut(c, d, 'annule');
+      else if (b.dataset.dvAccepte) changerStatut(c, d, 'accepte');
+      else if (b.dataset.dvRefuse) changerStatut(c, d, 'refuse');
+      else if (b.dataset.dvRenvoye) changerStatut(c, d, 'renvoye');
     });
   }
 
@@ -877,7 +1128,7 @@
       const o = {};
       CHAMPS_E.forEach(k => { const x = $('[data-e="' + k + '"]', s); o[k] = x ? x.value.trim() : ''; });
       o.logo = logoValide(logo) ? logo : ''; o.ruban = $('[data-e-ruban]', s).checked;
-      if (estProprio() && CHAMPS_E.some(k => RESSEMBLE_EIN.test(o[k]))) { toast('Un champ ressemble à un numéro EIN : il ne doit pas figurer sur les documents.'); return; }
+      if (estProprio() && CHAMPS_E.some(k => ressembleEin(o[k], k === 'telephone'))) { toast('Un champ ressemble à un numéro EIN : il ne doit pas figurer sur les documents.'); return; }
       if (!D.reglages || typeof D.reglages !== 'object') D.reglages = {};
       D.reglages.emetteur = o; sauver(); toast('Entreprise enregistrée pour les devis et factures'); route();
     });
@@ -908,21 +1159,47 @@
   CRM.on('rendu', ({ vue, param }) => {
     /* Retour du navigateur ou geste retour du téléphone pendant une saisie : on demande, comme Échap.
        Si la personne garde son devis, on revient sur sa fiche et l'éditeur reste ouvert dessus. */
+    /* Retour (ou avancer) du navigateur, éditeur ouvert : le geste ferme l'éditeur, comme Échap, sans quitter
+       la fiche. Une autre navigation (adresse tapée, lien) ferme l'éditeur et va où elle allait. Si la personne
+       garde une saisie non enregistrée, on revient sur sa fiche et l'éditeur reste ouvert. */
+    const traverse = DV.traverse; DV.traverse = null;
     if (DV.ouvert && (vue !== 'contact' || param !== DV.contactId)) {
-      if (!fermer()) { const id = DV.contactId; setTimeout(() => { location.hash = '#/contact/' + id; }, 0); return; }
+      const id = DV.contactId;
+      if (!fermer() || traverse !== false) { setTimeout(() => { location.hash = '#/contact/' + id; }, 0); return; }
     }
     if (vue === 'contact') injecterFiche(param);
     else if (vue === 'reglages') injecterReglages();
   });
+  /* Type de la dernière navigation : true = retour ou avancer, false = autre ; null si le navigateur ne le dit pas
+     (sans API Navigation, un changement d'adresse éditeur ouvert est alors traité comme un retour). */
+  if (window.navigation && navigation.addEventListener) navigation.addEventListener('navigate', e => { DV.traverse = e.navigationType === 'traverse'; });
   /* Pendant l'édition : Échap ferme l'éditeur, les raccourcis de l'application sont neutralisés. */
   window.addEventListener('keydown', e => {
     if (!DV.ouvert) return;
-    if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); fermer(); return; }
+    if (e.key === 'Escape') {
+      e.stopImmediatePropagation(); e.preventDefault();
+      /* Une fenêtre posée sur l'éditeur (liste des articles du catalogue) se ferme d'abord. */
+      const sous = $('.dv [data-cat-sel-fermer]');
+      if (sous) { sous.click(); const o = $('.dv [data-cat-ouvrir]'); if (o) o.focus(); return; }
+      fermer(); return;
+    }
+    if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) { pieger(e, $('.dv [data-cat-sel]') || $('.dv')); return; }
     const saisie = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
     if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') || (!saisie && (e.key === '/' || e.key.toLowerCase() === 'n'))) e.stopImmediatePropagation();
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopImmediatePropagation(); enregistrer(); }
   }, true);
   window.addEventListener('beforeunload', e => { if (DV.ouvert && DV.sale && !DV.lecture) { e.preventDefault(); e.returnValue = ''; } });
+  /* Focus clavier gardé dans la fenêtre : Tab sur le dernier élément revient au premier, Maj+Tab l'inverse. */
+  function pieger(e, boite) {
+    if (!boite) return;
+    const sel = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+    const els = $$(sel, boite).filter(x => !x.closest('[inert],fieldset[disabled]') && x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden');
+    if (!els.length) { e.preventDefault(); return; }
+    const premier = els[0], dernier = els[els.length - 1], ici = document.activeElement;
+    if (!boite.contains(ici)) { e.preventDefault(); (e.shiftKey ? dernier : premier).focus(); return; }
+    if (e.shiftKey && ici === premier) { e.preventDefault(); dernier.focus(); }
+    else if (!e.shiftKey && ici === dernier) { e.preventDefault(); premier.focus(); }
+  }
 
   /* Accès pour les tests et d'autres modules (lecture et calcul seulement). */
   window.DevisFactures = { lire, calculer, argent, prochainNumero, emetteur, ouvrir: (id, type) => { const c = contact(id); if (c) ouvrir(c, nouveauForm(c, type === 'facture' ? 'facture' : 'devis'), false); }, fermer };

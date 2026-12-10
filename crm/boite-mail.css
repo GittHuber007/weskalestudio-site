@@ -1,0 +1,29 @@
+/* CRM Weskale · module « Ta boîte d'envoi » (boite-mail.js). Classes préfixées bm- ; s'appuie sur
+   style.css (bloc, champ, btn, tag) et envois.css (ev-ligne, ev-note, ev-inter, ev-bascule). */
+.bm-reg h2, .bm-file h2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bm-form, .bm-reliee, .bm-relances { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
+.bm-relances { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--trait); }
+.bm-champ { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.bm-champ .champ { width: 100%; min-width: 0; }
+.bm-aide { border: 1px solid var(--trait2); border-radius: 12px; padding: 12px 14px; background: var(--carte2); display: flex; flex-direction: column; gap: 8px; }
+.bm-aide b { font-weight: 600; font-size: var(--fs-petit); }
+.bm-aide ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-meta); line-height: 1.4; color: var(--sourd); }
+.bm-aide .btn { align-self: flex-start; }
+.bm-aide--bloque { border-color: rgba(255,107,94,.45); background: var(--rouge-doux); }
+.bm-aide--bloque p { font-size: var(--fs-meta); line-height: 1.45; margin: 0; }
+.bm-ligne { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; background: var(--carte2); flex-wrap: wrap; }
+.bm-ligne__t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bm-ligne__t b { font-weight: 600; overflow-wrap: anywhere; }
+.bm-ligne__t small { color: var(--sourd); font-size: var(--fs-meta); overflow-wrap: anywhere; }
+.bm-etats { display: flex; gap: 6px; flex-wrap: wrap; }
+.bm-alerte { color: var(--rouge); }
+.bm-case { display: flex; gap: 10px; align-items: flex-start; font-size: var(--fs-petit); line-height: 1.4; cursor: pointer; }
+.bm-case input { width: 20px; height: 20px; flex: 0 0 20px; margin-top: 1px; accent-color: var(--marque); }
+.bm-a { display: flex; gap: 10px; flex-wrap: wrap; }
+.bm-fl__a { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bm-raison { color: var(--sourd); }
+@media (max-width: 600px) {
+  .bm-a .btn { width: 100%; justify-content: center; min-height: 44px; }
+  .bm-fl__a { width: 100%; justify-content: space-between; }
+  .bm-fl__a .btn { min-height: 40px; }
+}

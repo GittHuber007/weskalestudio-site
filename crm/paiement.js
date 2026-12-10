@@ -17,14 +17,16 @@
                    (copie locale de ce que la base dit ; la base reste la référence)
    Jamais touché : c.documents, D.compteurs (devis.js), D.reglages.catalogue et D.reglages.encaissement (catalogue.js).
 
-   Hors ligne / copie de test : sans Compte.rpc ni Compte.fonction, le bloc des Réglages s'affiche et n'appelle rien. */
+   Sans le service de paiement (Compte.rpc ET Compte.fonction, fonction Edge crm-paiement), RIEN ne s'affiche :
+   ni bloc dans les Réglages, ni bouton ni bloc sur la fiche. L'encaissement en ligne n'est pas dans l'offre
+   (conditions.html) : aucun texte ne doit le promettre tant qu'il n'est pas livré. */
 (function () {
   'use strict';
   if (!window.CRM) return;
 
   const MAX_PAIEMENTS = 200, MAX_URL = 300, MAX_REF = 200;
   const MAX_CTS = 1e12;
-  const FOURNISSEURS = [['stripe', 'Stripe'], ['cmi', 'CMI (Maroc) — pas encore disponible']];
+  const FOURNISSEURS = [['stripe', 'Stripe'], ['cmi', 'CMI (Maroc) — non disponible']];
   const STATUTS = ['en_attente', 'paye', 'echoue', 'annule', 'a_verifier'];
   const NOM_STATUT = { en_attente: 'En attente', paye: 'Payé', echoue: 'Échoué', annule: 'Annulé', a_verifier: 'À vérifier' };
   const URL_OK = /^https:\/\/[^\s"'<>]{4,300}$/;
@@ -141,6 +143,9 @@
   /* ---------- liaison au compte : rien n'est appelé si le CRM n'est pas connecté ---------- */
   const rpcDispo = () => !!(window.Compte && window.Compte.user && typeof window.Compte.rpc === 'function');
   const fnDispo = () => !!(window.Compte && window.Compte.user && typeof window.Compte.fonction === 'function');
+  /* Le service existe seulement si la base (lecture des paiements) ET la fonction Edge (création des liens) répondent.
+     Avec la seule migration d'équipe, Compte.rpc existe mais aucun lien ne peut être créé : on n'affiche rien. */
+  const serviceDispo = () => rpcDispo() && fnDispo();
   const docsDe = c => (c && Array.isArray(c.documents)) ? c.documents.filter(d => d && typeof d === 'object') : [];
 
   /* ---------- presse-papiers (même méthode que catalogue.js) ---------- */
@@ -184,7 +189,7 @@
     if (dejaPaye(c, doc)) { toast('Déjà payé : aucun nouveau lien.'); return { ok: false, erreur: 'deja_paye' }; }
     const cts = montantDe(doc, part);
     if (cts === null) { toast('Montant illisible sur ce document.'); return { ok: false, erreur: 'montant' }; }
-    if (!fnDispo()) { toast('CRM non connecté : le lien de paiement se crée depuis le CRM en ligne.'); return { ok: false, erreur: 'hors_ligne' }; }
+    if (!fnDispo()) { toast('Encaissement en ligne indisponible : le service de paiement n’est pas branché sur ce compte.'); return { ok: false, erreur: 'hors_ligne' }; }
 
     const r = await window.Compte.fonction('crm-paiement/lien', {
       doc_type: doc.type, numero: doc.numero, part, cts, devise: doc.devise
@@ -337,7 +342,7 @@
       if ($('[data-pay-doc]', row) || $('[data-pay-acompte]', row) || $('.pay-etat', row)) return;
       const doc = docsDe(c).find(x => x.id === row.dataset.doc);
       const zone = $('.dv-doc__actions', row);
-      if (!doc || !zone || !NUMERO.test(String(doc.numero || '')) || doc.statut === 'annule') return;
+      if (!doc || !zone || !NUMERO.test(String(doc.numero || '')) || doc.statut === 'annule' || doc.statut === 'refuse') return;
       const p = paiementDuDoc(c, doc.type, doc.numero);
       let html = '';
       if (k.actif) {
@@ -367,7 +372,7 @@
     return '<h2>Encaissement en ligne <span class="tag' + (k.actif ? ' tag--lime' : ' pay-tag-off') + '">' + (k.actif ? 'actif' : 'éteint') + '</span></h2>' +
       '<p class="vide pay-intro">Ici, le CRM <b>demande lui-même</b> le lien de paiement au prestataire, au montant exact de la facture, et marque la facture payée quand le prestataire confirme. ' +
       'Le bloc « Encaissement » plus haut est l’autre façon de faire : tes propres liens, collés à la main, sans prestataire branché — c’est celle qui marche au Maroc, où Stripe n’ouvre pas de compte. Les deux cohabitent : tu peux n’utiliser que l’un des deux.</p>' +
-      (connecte ? '' : '<p class="pay-alerte">CRM non connecté sur cette copie : ce bloc s’affiche mais n’appelle rien. Les liens de paiement se créent depuis le CRM en ligne.</p>') +
+      (connecte ? '' : '<p class="pay-alerte">Service de paiement non branché sur ce compte : ce bloc n’appelle rien et ne crée aucun lien.</p>') +
       '<div class="pay-grille">' +
       '<label class="pay-champ pay-case"><input type="checkbox" data-pay-actif ' + (k.actif ? 'checked' : '') + '> Activer l’encaissement en ligne</label>' +
       '<label class="pay-champ"><span class="mono">Prestataire</span><select class="champ" data-pay-fournisseur>' +
@@ -447,7 +452,7 @@
     try {
       /* L'encaissement en ligne n'est pas dans l'offre et n'est pas déployé : sans le service en base,
          rien ne s'affiche, pour ne pas promettre un paiement en ligne qui n'existe pas. */
-      if (!rpcDispo()) return;
+      if (!serviceDispo()) return;
       if (vue === 'reglages') injecterReglages();
       if (vue === 'contact') {
         injecterFiche(param);

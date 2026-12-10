@@ -65,6 +65,32 @@
   const quand = v => { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 && n < 4e12 ? n : 0; };
   const idOk = v => typeof v === 'string' && /^[\w-]{1,64}$/.test(v) ? v : '';
   const estProprio = () => !window.Compte || window.Compte.role === 'proprietaire';
+  /* Équipe : un rôle « lecture seule » voit les contrats sans rien créer, modifier ni signer. */
+  const lectureSeule = () => !!(window.Equipe && typeof Equipe.role === 'function' && typeof equipeRestreint === 'function' && equipeRestreint() && Equipe.role() === 'lecture');
+  const restreint = () => typeof equipeRestreint === 'function' && equipeRestreint();
+  const MOTIF_RO = 'Rôle lecture seule : modification désactivée';
+  /* Ce qui entoure le texte signé (lieu, mentions, parties) est figé à la signature : modifier ensuite les Réglages
+     ou la fiche ne change plus le document d'un contrat signé. Relu défensivement comme le reste. */
+  function normFige(f) {
+    if (!f || typeof f !== 'object' || Array.isArray(f)) return null;
+    const s = (v, n) => txt(v, n).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+    const p = f.prestataire && typeof f.prestataire === 'object' ? f.prestataire : {}, k = f.client && typeof f.client === 'object' ? f.client : {};
+    return { lieu: s(f.lieu, 120), mentions: s(f.mentions, 1500),
+      prestataire: { nom: s(p.nom, 120), societe: s(p.societe, 160), adresse: s(p.adresse, 400), email: s(p.email, 160), telephone: s(p.telephone, 40), site: s(p.site, 120) },
+      client: { entreprise: s(k.entreprise, 160), nom: s(k.nom, 160), ville: s(k.ville, 80), pays: s(k.pays, 80), email: s(k.email, 160) } };
+  }
+  function figer(c) {
+    const e = emet(), r = reglages();
+    return normFige({ lieu: r.lieu, mentions: r.mentions,
+      prestataire: { nom: e.nom, societe: e.societe, adresse: e.adresse, email: e.email, telephone: e.telephone, site: e.site },
+      client: { entreprise: c.entreprise, nom: c.nom, ville: c.ville, pays: c.pays, email: c.email } });
+  }
+  /* Valeurs à afficher pour un contrat : figées s'il est signé avec son instantané, sinon celles du moment. */
+  function vu(ct, c) {
+    const f = ct && ct.statut === 'signe' ? normFige(ct.fige) : null;
+    if (!f) return { c, e: emet(), r: reglages() };
+    return { c: { ...c, ...f.client }, e: { ...emet(), ...f.prestataire }, r: { ...reglages(), lieu: f.lieu, mentions: f.mentions } };
+  }
 
   function normModele(m, i) {
     const nom = txt(m && m.nom, 80).replace(/[\u0000-\u001f]/g, '').trim();
@@ -108,6 +134,8 @@
     o.empreinte = /^[0-9a-f]{64}$/.test(typeof x.empreinte === 'string' ? x.empreinte : '') ? x.empreinte : '';
     /* Un contrat marqué signé sans signataire ni empreinte redevient un brouillon : jamais de faux signé. */
     if (o.statut === 'signe' && (!o.signataire || !o.empreinte || !o.signe)) { o.statut = 'brouillon'; o.signe = 0; o.signataire = ''; o.signatureImg = ''; o.empreinte = ''; }
+    const f = o.statut === 'signe' ? normFige(x.fige) : null;
+    if (f) o.fige = f; else delete o.fige;
     return o;
   }
   function contratsDe(c) {
@@ -150,7 +178,11 @@
     return {
       client: txt(c.nom, 160) || txt(c.entreprise, 160), entreprise: txt(c.entreprise, 160) || txt(c.nom, 160),
       email: txt(c.email, 160), telephone: txt(c.telephone, 40), ville: txt(c.ville, 80), pays: txt(c.pays, 80),
-      valeur: (typeof fmtMontant === 'function' ? fmtMontant(c.valeur, c.devise) : '') || '',
+      /* Montant exact au centime dans un contrat (fmtMontant arrondit à l'unité pour l'affichage des listes). */
+      valeur: (() => { const v = Number(c.valeur); if (!v) return '';
+        if (Number.isInteger(v)) return (typeof fmtMontant === 'function' ? fmtMontant(v, c.devise) : '') || '';
+        try { return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: c.devise || 'MAD', currencyDisplay: 'narrowSymbol', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v); }
+        catch (e) { return v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + (c.devise || ''); } })(),
       date: new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }),
       prestataire: e.nom, lieu: r.lieu
     };
@@ -161,7 +193,19 @@
   }
 
   /* ---------- empreinte SHA-256 du texte signé ---------- */
-  const texteSigne = ct => ['CONTRAT ' + txt(ct && ct.num, 40), txt(ct && ct.titre, 200), txt(ct && ct.corps, MAX_CORPS).replace(/\r\n/g, '\n').trim()].join('\n');
+  /* Avec l'instantané figé (contrats signés depuis le 09/12/2026), l'empreinte couvre aussi lieu, mentions et parties.
+     Sans instantané (contrats plus anciens), le calcul est exactement celui d'avant. */
+  const texteSigne = ct => {
+    const l = ['CONTRAT ' + txt(ct && ct.num, 40), txt(ct && ct.titre, 200), txt(ct && ct.corps, MAX_CORPS).replace(/\r\n/g, '\n').trim()];
+    const f = ct && ct.fige ? normFige(ct.fige) : null;
+    if (f) {
+      const p = f.prestataire, k = f.client;
+      l.push('LIEU ' + f.lieu, 'MENTIONS ' + f.mentions.replace(/\r\n/g, '\n'),
+        'PRESTATAIRE ' + [p.nom, p.societe, p.adresse, p.email, p.telephone, p.site].join(' | '),
+        'CLIENT ' + [k.entreprise, k.nom, k.ville, k.pays, k.email].join(' | '));
+    }
+    return l.join('\n');
+  };
   async function empreinte(texte) {
     if (!window.crypto || !crypto.subtle || !crypto.subtle.digest) return '';
     const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(texte == null ? '' : texte)));
@@ -194,8 +238,8 @@
 
   /* ---------- document A4 ---------- */
   function frag(html) { const t = document.createElement('template'); t.innerHTML = html; return t.content.firstElementChild; }
-  function tete(ct, c, premiere) {
-    const e = emet();
+  function tete(ct, c0, premiere) {
+    const V = vu(ct, c0), e = V.e, c = V.c;
     const ref = ['<b>' + esc(ct.num ? 'N° ' + ct.num : 'N° …') + '</b>', esc(jour(ct.cree) || jour(Date.now())), esc(NOM_STATUT[ct.statut])].join('<br>');
     const titre = premiere
       ? esc(ct.titre || 'Contrat') + '<br><em>' + esc('pour ' + (c.entreprise || c.nom || '…')) + '</em>'
@@ -210,8 +254,8 @@
     return '<footer class="ctd-pied"><span>' + esc(e.nom) + '</span>' + (e.site ? '<span>' + esc(e.site) + '</span>' : '') +
       (e.telephone ? '<span>' + esc(e.telephone) + '</span>' : '') + (e.email ? '<span>' + esc(e.email) + '</span>' : '') + '<span class="ctd-num"></span></footer>';
   }
-  function blocsDoc(ct, c) {
-    const e = emet(), r = reglages(), B = [];
+  function blocsDoc(ct, c0) {
+    const V = vu(ct, c0), e = V.e, r = V.r, c = V.c, B = [];
     const de = '<p><strong>' + esc(e.nom) + '</strong>' + [e.societe, ...e.adresse.split(/\r?\n/)].filter(x => x && x.trim()).map(x => '<br>' + esc(x)).join('') + '</p>';
     const pour = '<p><strong>' + esc(c.entreprise || c.nom || '') + '</strong>' +
       [c.entreprise && c.nom && c.nom !== c.entreprise ? c.nom : '', c.ville || '', c.pays || '', c.email || ''].filter(Boolean).map(x => '<br>' + esc(x)).join('') + '</p>';
@@ -245,7 +289,7 @@
   function paginer(cible, ct, c) {
     if (!cible) return 0;
     cible.textContent = '';
-    const e = emet(), pages = [];
+    const e = vu(ct, c).e, pages = [];
     let corps;
     const nouvelle = () => {
       const cadre = frag('<div class="ct-cadre"><article class="ctd-feuille">' + tete(ct, c, !pages.length) + '<div class="ctd-corps"></div>' + pied(e) + '</article></div>');
@@ -284,9 +328,12 @@
   const inp = (f, v, extra = '') => '<input class="champ" data-f="' + f + '" value="' + esc(v) + '" ' + extra + '>';
   const sel = (f, opts, v) => '<select class="champ" data-f="' + f + '">' + opts.map(([a, b]) => '<option value="' + esc(a) + '"' + (a === v ? ' selected' : '') + '>' + esc(b) + '</option>').join('') + '</select>';
 
-  function formDepuis(ct) {
+  function formDepuis(ct, c) {
+    /* Contrat pas encore signé : le nom du signataire est prérempli depuis la fiche, comme à la création. */
+    const sig = ct.signataire || (ct.statut !== 'signe' && c ? (c.nom || c.entreprise || '') : '');
     return { id: ct.id, num: ct.num, titre: ct.titre, corps: ct.corps, statut: ct.statut, cree: ct.cree, envoye: ct.envoye,
-      signe: ct.signe, signataire: ct.signataire, signatureImg: ct.signatureImg, empreinte: ct.empreinte, modele: '', mode: 'tape' };
+      signe: ct.signe, signataire: sig, signatureImg: ct.signatureImg, empreinte: ct.empreinte, modele: '', mode: 'tape',
+      ...(ct.fige ? { fige: ct.fige } : {}) };
   }
   function nouveauForm(c, modele) {
     const m = modele || reglages().modeles[0] || { id: '', nom: 'Contrat', corps: '' };
@@ -300,11 +347,12 @@
     return '<fieldset class="ct-fs"' + (CT.lecture ? ' disabled' : '') + '>' +
       (e.nom ? '' : '<p class="ct-alerte">Renseigne ton entreprise dans Réglages : son nom figure en haut du contrat et remplace {{prestataire}}. <a href="#/reglages">Aller aux réglages</a></p>') +
       (sig ? '<p class="ct-info ct-info--ok">Contrat signé le ' + esc(jour(F.signe)) + ' par ' + esc(F.signataire) + ' : lecture seule. Duplique-le pour en préparer un nouveau.</p>' : '') +
+      (F.statut === 'envoye' && !CT.lecture ? '<p class="ct-info">Contrat déjà envoyé au client. Si tu modifies le texte, il repasse en brouillon : il faudra renvoyer la nouvelle version.</p>' : '') +
       '<section class="ct-section"><h3>Contrat</h3><div class="ct-grille">' +
         champ('Numéro', '<input class="champ" value="' + esc(F.num || 'Attribué à l’enregistrement') + '" disabled data-ct-numero>') +
         champ('Titre', inp('titre', F.titre, 'maxlength="200"')) +
         champ('Modèle', sel('modele', [['', F.id ? 'Texte de ce contrat' : 'Choisir un modèle…'], ...r.modeles.map(m => [m.id, m.nom])], F.modele)) +
-        champ('Lieu de signature', '<input class="champ" value="' + esc(r.lieu || 'Non renseigné (Réglages)') + '" disabled>') +
+        champ('Lieu de signature', '<input class="champ" value="' + esc((sig && F.fige ? (normFige(F.fige) || {}).lieu : r.lieu) || 'Non renseigné (Réglages)') + '" disabled>') +
       '</div></section>' +
       '<section class="ct-section"><h3>Texte du contrat</h3>' +
         '<div class="ct-vars"><span class="mono">Variables</span>' + VARS.map(v => '<button type="button" class="mini ct-var" data-ct-var="' + v + '">{{' + v + '}}</button>').join('') + '</div>' +
@@ -327,6 +375,7 @@
 
   function ouvrir(c, F, lecture) {
     if (CT.ouvert) fermer(true);
+    if (lectureSeule()) lecture = true;
     CT.ouvert = true; CT.contactId = c.id; CT.F = F; CT.sale = false; CT.lecture = !!lecture; CT.onglet = 'form'; CT.dessine = false;
     CT.retour = document.activeElement;
     const el = frag('<div class="ct" role="dialog" aria-modal="true" aria-labelledby="ct-titre" data-onglet="form">' +
@@ -455,6 +504,19 @@
     const ctx = cv.getContext('2d'); if (ctx) ctx.clearRect(0, 0, cv.width, cv.height);
     CT.dessine = false;
   }
+  /* Encre réelle du cadre : un simple toucher (un point) ne vaut pas signature. Le tracé doit couvrir au moins
+     40 px (à l'écran) en largeur ou en hauteur, avec assez de pixels encrés. */
+  function encreSuffisante(cv) {
+    try {
+      const ctx = cv.getContext('2d'), w = cv.width, h = cv.height, px = ctx.getImageData(0, 0, w, h).data;
+      const r = cv.width / Math.max(1, cv.getBoundingClientRect().width || cv.width);
+      let n = 0, x0 = w, x1 = -1, y0 = h, y1 = -1;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (px[(y * w + x) * 4 + 3] > 40) { n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      }
+      return n >= 60 * r * r && Math.max(x1 - x0, y1 - y0) >= 40 * r;
+    } catch (e) { return true; }
+  }
   function imageSignature() {
     if (CT.F.mode !== 'dessin' || !CT.dessine) return '';
     const cv = $('[data-ct-canvas]'); if (!cv) return '';
@@ -500,8 +562,9 @@
   }
 
   /* ---------- enregistrement, signature, statuts ---------- */
-  function enregistrer() {
+  function enregistrer(sansRoute) {
     if (!CT.ouvert || CT.lecture) return false;
+    if (lectureSeule()) { toast(MOTIF_RO); return false; }
     const c = contact(CT.contactId); if (!c) { toast('Contact introuvable'); return false; }
     const F = CT.F;
     const titre = String(F.titre || '').trim(), corps = String(F.corps || '');
@@ -511,7 +574,11 @@
     const ex = F.id ? c.contrats.find(x => x.id === F.id) : null;
     if (ex && ex.statut === 'signe') { toast('Contrat signé : duplique-le pour le modifier'); return false; }
     if (!ex && c.contrats.length >= MAX_CONTRATS) { toast('Trop de contrats sur cette fiche (' + MAX_CONTRATS + ' au plus)'); return false; }
-    let ct;
+    let ct, note = '';
+    if (ex && ex.statut === 'envoye' && (ex.titre !== titre || ex.corps !== corps)) {
+      if (!confirm('Le contrat n° ' + ex.num + ' a déjà été envoyé au client. Le texte modifié n’est plus celui qu’il a reçu.\n\nOK : enregistrer et le repasser en brouillon (à renvoyer) · Annuler : ne rien enregistrer')) return false;
+      ex.statut = 'brouillon'; ex.envoye = 0; note = ', repassé en brouillon';
+    }
     if (ex) { ct = ex; ct.titre = titre; ct.corps = corps; }
     else {
       const num = prochainNumero(new Date().getFullYear());
@@ -522,22 +589,49 @@
       D.compteurs.contrat = num;
     }
     c.maj = Date.now();
-    journal(c.id, 'note', 'Contrat n° ' + ct.num + ' · ' + ct.titre + (ex ? ' modifié' : ' créé'));
+    journal(c.id, 'note', 'Contrat n° ' + ct.num + ' · ' + ct.titre + (ex ? ' modifié' : ' créé') + note);
     sauver();
     F.id = ct.id; F.num = ct.num; F.statut = ct.statut; F.cree = ct.cree; CT.sale = false;
     const n = $('[data-ct-numero]'); if (n) n.value = ct.num;
     const barre = $('.ct-barre__actions');
     if (barre && !$('[data-ct-dupliquer]', barre)) $('[data-ct-imprimer]', barre).insertAdjacentHTML('beforebegin', '<button type="button" class="btn" data-ct-dupliquer>Dupliquer</button>');
-    majEtat(); apercu(); route();
-    toast('Contrat n° ' + ct.num + ' enregistré');
+    if (note) reForm(c);
+    majEtat(); apercu(); if (!sansRoute) route();
+    toast('Contrat n° ' + ct.num + ' enregistré' + note);
     return true;
+  }
+
+  /* Variables restées telles quelles dans un texte (« {{email}} », « {{ ref }} »…), sans doublon, dans l'ordre. */
+  function variablesManquantes(s) {
+    const l = [];
+    String(s == null ? '' : s).replace(/\{\{([^{}\n]{0,60})\}\}/g, (m, k) => { const n = k.trim() || '(vide)'; if (!l.includes(n)) l.push(n); return m; });
+    return l;
+  }
+  /* Où remplir chaque variable connue ; une variable inconnue se corrige dans le texte. */
+  const OU_VAR = { client: 'fiche du contact (nom)', entreprise: 'fiche du contact (entreprise)', email: 'fiche du contact (e-mail)',
+    telephone: 'fiche du contact (téléphone)', ville: 'fiche du contact (ville)', pays: 'fiche du contact (pays)', valeur: 'fiche du contact (valeur)',
+    prestataire: 'Réglages › Devis et factures (nom de ton entreprise)', lieu: 'Réglages › Contrats (lieu de signature)', date: 'texte du contrat' };
+  function texteManquantes(l) {
+    const ou = k => OU_VAR[k] || 'variable inconnue, à corriger ou retirer dans le texte du contrat';
+    return 'Signature impossible : ' + (l.length > 1 ? l.length + ' variables ne sont pas remplies' : 'une variable n’est pas remplie') + '. ' +
+      l.map(k => '{{' + k + '}} → ' + ou(k)).join(' · ') + '.';
+  }
+  /* Le message reste affiché au-dessus du bouton « Signer » (le toast disparaît vite). */
+  function montrerManque(m) {
+    const b = $('[data-ct-signer]'); let p = $('[data-ct-manque]');
+    if (!m) { if (p) p.remove(); return; }
+    if (!p && b) { (b.closest('.actions') || b).insertAdjacentHTML('beforebegin', '<p class="ct-alerte" data-ct-manque role="alert"></p>'); p = $('[data-ct-manque]'); }
+    if (p) p.textContent = m;
   }
 
   async function signer() {
     if (!CT.ouvert || CT.lecture) return false;
+    if (lectureSeule()) { toast(MOTIF_RO); return false; }
     const F = CT.F;
     const nom = String(F.signataire || '').trim();
     if (!nom) { toast('Indique le nom du signataire'); return false; }
+    const cv0 = $('[data-ct-canvas]');
+    if (F.mode === 'dessin' && CT.dessine && cv0 && !encreSuffisante(cv0)) { toast('Signature trop petite : signe en entier dans le cadre'); return false; }
     const img = imageSignature();
     if (F.mode === 'dessin' && !img) { toast('Dessine la signature dans le cadre'); return false; }
     if (!window.crypto || !crypto.subtle || !crypto.subtle.digest) { toast('Signature impossible : l’empreinte SHA-256 demande une page servie en https ou en local'); return false; }
@@ -545,18 +639,25 @@
     const c = contact(CT.contactId); if (!c) { toast('Contact introuvable'); return false; }
     const ct = contratsDe(c).find(x => x.id === F.id); if (!ct) { toast('Contrat introuvable'); return false; }
     if (ct.statut === 'signe') { toast('Contrat déjà signé'); return false; }
-    if (!confirm('Signer le contrat n° ' + ct.num + ' au nom de ' + nom + ' ?\nLe texte ne sera plus modifiable.')) return false;
-    /* Le texte est figé avec ses variables remplies : c'est lui, et lui seul, qui est signé. */
+    /* Le texte est figé avec ses variables remplies : c'est lui, et lui seul, qui est signé.
+       Aucune variable {{…}} ne part signée telle quelle (« Fait à {{lieu}} », « {{email}} » vide, variable inconnue) :
+       le contrôle se fait AVANT la question « Signer ? », et le message dit où remplir chaque variable. */
     const fige = remplir(ct.corps, valeursVar(c));
+    const manque = variablesManquantes(fige);
+    if (manque.length) { const m = texteManquantes(manque); montrerManque(m); toast(m); return false; }
+    montrerManque('');
+    if (!confirm('Signer le contrat n° ' + ct.num + ' au nom de ' + nom + ' ?\nLe texte ne sera plus modifiable.')) return false;
+    /* Lieu, mentions et parties tels qu'au moment de la signature : le document ne bougera plus. */
+    const instant = figer(c);
     let emp = '';
-    try { emp = await empreinte(texteSigne({ num: ct.num, titre: ct.titre, corps: fige })); } catch (e) { emp = ''; }
+    try { emp = await empreinte(texteSigne({ num: ct.num, titre: ct.titre, corps: fige, fige: instant })); } catch (e) { emp = ''; }
     if (!/^[0-9a-f]{64}$/.test(emp)) { toast('Empreinte impossible à calculer : signature annulée'); return false; }
-    ct.corps = fige; ct.signataire = nom; ct.signatureImg = img; ct.empreinte = emp;
+    ct.corps = fige; ct.signataire = nom; ct.signatureImg = img; ct.empreinte = emp; ct.fige = instant;
     ct.signe = Date.now(); ct.statut = 'signe';
     c.maj = Date.now();
     journal(c.id, 'note', 'Contrat n° ' + ct.num + ' signé par ' + nom + ' · empreinte SHA-256 ' + emp.slice(0, 16) + '…');
     sauver();
-    CT.F = formDepuis(ct); CT.lecture = true; CT.sale = false;
+    CT.F = formDepuis(ct, c); CT.lecture = true; CT.sale = false;
     const b = $('[data-ct-enregistrer]'); if (b) b.remove();
     reForm(c); majEtat(); apercu(true); route();
     toast('Contrat n° ' + ct.num + ' signé et verrouillé');
@@ -565,6 +666,7 @@
 
   function dupliquer(c, ct) {
     const F = formDepuis(ct);
+    delete F.fige;
     F.id = ''; F.num = ''; F.statut = 'brouillon'; F.cree = Date.now(); F.envoye = 0;
     F.signe = 0; F.signataire = c.nom || c.entreprise || ''; F.signatureImg = ''; F.empreinte = ''; F.mode = 'tape';
     F.titre = ct.titre;
@@ -572,24 +674,41 @@
   }
   function changerStatut(c, ct, statut) {
     if (!STATUTS.includes(statut) || statut === 'signe') return;
+    if (lectureSeule()) { toast(MOTIF_RO); return; }
     if (ct.statut === 'signe') { toast('Contrat signé : son statut ne change plus'); return; }
     if (statut === 'refuse' && !confirm('Marquer le contrat n° ' + ct.num + ' comme refusé ? Il reste dans la liste.')) return;
+    if (statut === 'brouillon' && (ct.statut !== 'refuse' || !confirm('Remettre le contrat n° ' + ct.num + ' en brouillon pour le modifier ?'))) return;
     ct.statut = statut;
     if (statut === 'envoye') ct.envoye = Date.now();
+    if (statut === 'brouillon') ct.envoye = 0;
     c.maj = Date.now();
     journal(c.id, 'note', 'Contrat n° ' + ct.num + ' : ' + NOM_STATUT[statut].toLowerCase());
     sauver(); route();
     toast('Contrat n° ' + ct.num + ' : ' + NOM_STATUT[statut].toLowerCase());
   }
+  /* Suppression d'un contrat non signé, après confirmation. Un contrat signé est une preuve : il reste. */
+  function supprimer(c, ct) {
+    if (lectureSeule()) { toast(MOTIF_RO); return; }
+    if (ct.statut === 'signe') { toast('Contrat signé : il ne se supprime pas'); return; }
+    if (!confirm('Supprimer le contrat n° ' + ct.num + ' (' + ct.titre + ') ?\nIl disparaît de la fiche. Son numéro ne sera pas redonné.')) return;
+    if (CT.ouvert && CT.F && CT.F.id === ct.id) fermer(true);
+    c.contrats = contratsDe(c).filter(x => x.id !== ct.id);
+    c.maj = Date.now();
+    journal(c.id, 'note', 'Contrat n° ' + ct.num + ' · ' + ct.titre + ' supprimé');
+    sauver(); route();
+    toast('Contrat n° ' + ct.num + ' supprimé');
+  }
   /* Aucun envoi : on ouvre seulement le brouillon d'un message dans l'application du téléphone. */
   function lienMessage(c, ct) {
-    const corps = 'Bonjour ' + (c.nom || '') + ',\n\nVoici le contrat n° ' + ct.num + ' (' + ct.titre + ').\nDis-moi si tout te convient.\n\n' + (emet().nom || '');
+    const corps = 'Bonjour ' + (c.nom || '') + ',\n\nVoici le contrat n° ' + ct.num + ' (' + ct.titre + '), en pièce jointe.\nDis-moi si tout te convient.\n\n' + (emet().nom || '');
     return 'mailto:' + encodeURIComponent(c.email || '') + '?subject=' + encodeURIComponent('Contrat n° ' + ct.num + ' · ' + ct.titre) + '&body=' + encodeURIComponent(corps);
   }
   function preparerMessage(c, ct) {
+    /* Le brouillon ne peut pas joindre de fichier : on le rappelle avant de l'ouvrir. */
+    if (!confirm('Le brouillon du message va s’ouvrir dans ta messagerie, sans pièce jointe.\n\nPense à y joindre le PDF du contrat n° ' + ct.num + ' : « Imprimer » sur la ligne du contrat, puis « Enregistrer en PDF ».')) return;
     const a = document.createElement('a'); a.href = lienMessage(c, ct); a.rel = 'noopener';
     document.body.appendChild(a); a.click(); a.remove();
-    toast('Brouillon ouvert dans ton application de messagerie : rien n’a été envoyé');
+    toast('Brouillon ouvert : joins le PDF du contrat avant d’envoyer. Rien n’a été envoyé.');
   }
 
   async function imprimer() {
@@ -608,13 +727,17 @@
   /* ---------- fiche contact ---------- */
   function blocContrats(c) {
     const liste = contratsDe(c).slice().sort((a, b) => (b.cree || 0) - (a.cree || 0));
-    const r = reglages();
+    const r = reglages(), ro = lectureSeule();
+    const off = ' disabled aria-disabled="true" title="' + MOTIF_RO + '"';
     const ligne = ct => {
-      const b = (attr, t, cls = '') => '<button type="button" class="btn btn--petit ' + cls + '" ' + attr + '="' + esc(ct.id) + '">' + t + '</button>';
+      const modif = { 'data-ct-dup': 1, 'data-ct-envoye': 1, 'data-ct-refuse': 1, 'data-ct-brouillon': 1, 'data-ct-suppr': 1 };
+      const b = (attr, t, cls = '') => '<button type="button" class="btn btn--petit ' + cls + '" ' + attr + '="' + esc(ct.id) + '"' + (ro && modif[attr] ? off : '') + '>' + t + '</button>';
       const actions = [b('data-ct-ouvrir', ct.statut === 'signe' ? 'Voir' : 'Ouvrir'), b('data-ct-dup', 'Dupliquer'), b('data-ct-print', 'Imprimer')];
       if (ct.statut === 'brouillon') actions.push(b('data-ct-envoye', 'Marquer envoyé'));
       if (ct.statut !== 'signe' && ct.statut !== 'refuse') actions.push(b('data-ct-refuse', 'Marquer refusé', 'btn--danger'));
+      if (ct.statut === 'refuse') actions.push(b('data-ct-brouillon', 'Remettre en brouillon'));
       if (c.email) actions.push(b('data-ct-msg', 'Préparer un message'));
+      if (ct.statut !== 'signe') actions.push(b('data-ct-suppr', 'Supprimer', 'btn--danger'));
       const tag = ct.statut === 'signe' ? 'tag--lime' : ct.statut === 'envoye' ? 'tag--etape' : ct.statut === 'refuse' ? 'ct-tag-refuse' : '';
       const info = [jour(ct.cree), ct.statut === 'signe' ? 'signé par ' + ct.signataire + ' le ' + jour(ct.signe) : ''].filter(Boolean).join(' · ');
       return '<div class="ligne ct-ligne" data-ct="' + esc(ct.id) + '"><div class="ligne__t"><b>' + esc(ct.titre) + ' · n° ' + esc(ct.num) + '</b>' +
@@ -623,9 +746,9 @@
         '</small></div><div class="ct-ligne__actions">' + actions.join('') + '</div></div>';
     };
     return '<section class="bloc ct-bloc" aria-label="Contrats"><h2 class="ct-h2">Contrats <span class="tag">' + liste.length + '</span>' +
-      '<span class="ct-h2-actions"><select class="champ ct-choix" data-ct-choix aria-label="Modèle de contrat">' +
+      '<span class="ct-h2-actions"><select class="champ ct-choix" data-ct-choix aria-label="Modèle de contrat"' + (ro ? off : '') + '>' +
       r.modeles.map(m => '<option value="' + esc(m.id) + '">' + esc(m.nom) + '</option>').join('') +
-      '</select><button type="button" class="btn btn--petit btn--lime" data-ct-creer>Créer le contrat</button></span></h2>' +
+      '</select><button type="button" class="btn btn--petit btn--lime" data-ct-creer' + (ro ? off : '') + '>Créer le contrat</button><button type="button" class="btn btn--petit" data-ct-vierge' + (ro ? off : '') + ' title="Contrat sans modèle : texte à écrire">Contrat vierge</button></span></h2>' +
       (r.defaut ? '<p class="vide ct-reg__intro">Modèles livrés par défaut : adapte-les dans Réglages avant de les envoyer à un client.</p>' : '') +
       '<div class="liste">' + (liste.map(ligne).join('') || '<p class="vide">Aucun contrat. Choisis un modèle et utilise « Créer le contrat ».</p>') + '</div></section>';
   }
@@ -641,29 +764,50 @@
     const s = $('.ct-bloc', vue); if (!s) return;
     s.addEventListener('click', ev => {
       const b = ev.target.closest('button'); if (!b) return;
+      if (lectureSeule() && (b.hasAttribute('data-ct-creer') || b.hasAttribute('data-ct-vierge') || b.dataset.ctDup || b.dataset.ctEnvoye || b.dataset.ctRefuse || b.dataset.ctBrouillon || b.dataset.ctSuppr)) { toast(MOTIF_RO); return; }
       if (b.hasAttribute('data-ct-creer')) {
         const choix = $('[data-ct-choix]', s);
         const m = reglages().modeles.find(x => x.id === (choix ? choix.value : '')) || reglages().modeles[0];
         ouvrir(c, nouveauForm(c, m), false);
         return;
       }
-      const cle = b.dataset.ctOuvrir || b.dataset.ctDup || b.dataset.ctPrint || b.dataset.ctEnvoye || b.dataset.ctRefuse || b.dataset.ctMsg;
+      /* Contrat vierge : titre seul, texte à écrire (ou à coller) dans l'éditeur. */
+      if (b.hasAttribute('data-ct-vierge')) { ouvrir(c, nouveauForm(c, { id: '', nom: 'Contrat', corps: '' }), false); return; }
+      const cle = b.dataset.ctOuvrir || b.dataset.ctDup || b.dataset.ctPrint || b.dataset.ctEnvoye || b.dataset.ctRefuse || b.dataset.ctMsg || b.dataset.ctBrouillon || b.dataset.ctSuppr;
       const ct = cle ? contratsDe(c).find(x => x.id === cle) : null; if (!ct) return;
-      if (b.dataset.ctOuvrir) ouvrir(c, formDepuis(ct), ct.statut === 'signe');
+      if (b.dataset.ctOuvrir) ouvrir(c, formDepuis(ct, c), ct.statut === 'signe');
       else if (b.dataset.ctDup) dupliquer(c, ct);
-      else if (b.dataset.ctPrint) { ouvrir(c, formDepuis(ct), ct.statut === 'signe'); imprimer(); }
+      else if (b.dataset.ctPrint) { ouvrir(c, formDepuis(ct, c), ct.statut === 'signe'); imprimer(); }
       else if (b.dataset.ctEnvoye) changerStatut(c, ct, 'envoye');
       else if (b.dataset.ctRefuse) changerStatut(c, ct, 'refuse');
       else if (b.dataset.ctMsg) preparerMessage(c, ct);
+      else if (b.dataset.ctBrouillon) changerStatut(c, ct, 'brouillon');
+      else if (b.dataset.ctSuppr) supprimer(c, ct);
     });
   }
 
   /* ---------- réglages : modèles, mentions, lieu ---------- */
+  /* Saisie en cours du bloc : gardée si la page des Réglages est redessinée (Enregistrer d'un autre bloc),
+     et proposée à l'enregistrement quand on quitte les Réglages (avant : perdue sans un mot). */
+  let REG = null;
+  function enregistrerModeles(st) {
+    if (restreint()) { toast('Réservé au patron'); return false; }
+    if (st.mod.some(m => !String(m.nom || '').trim())) { toast('Donne un nom à chaque modèle avant d’enregistrer (ou supprime-le)'); return false; }
+    const propres = st.mod.filter(m => String(m.nom || '').trim()).slice(0, MAX_MODELES);
+    if (!propres.length) { toast('Garde au moins un modèle'); return false; }
+    ecrireReglages({ modeles: propres, mentions: String(st.mentions || '').trim(), lieu: String(st.lieu || '').trim() });
+    sauver(); st.sale = false; toast('Contrats : modèles et signature enregistrés');
+    return true;
+  }
   function injecterReglages() {
     const vue = $('#vue'); if (!vue || $('.ct-reg', vue)) return;
-    const r = reglages();
-    let mod = r.modeles.map(m => ({ ...m }));
+    const repris = !!(REG && REG.sale);
+    if (!repris) { const r0 = reglages(); REG = { sale: false, mod: r0.modeles.map(m => ({ ...m })), lieu: r0.lieu, mentions: r0.mentions }; }
+    const r = { ...reglages(), lieu: REG.lieu, mentions: REG.mentions };
+    let mod = REG.mod;
+    const sale = () => { REG.sale = true; };
     const html = '<section class="bloc ct-reg" id="contrats"><h2>Contrats : modèles et signature</h2>' +
+      (repris ? '<p class="ct-alerte">Modifications des contrats pas encore enregistrées : elles sont gardées ci-dessous. Utilise « Enregistrer » pour les garder.</p>' : '') +
       '<p class="vide ct-reg__intro">Textes de départ, à relire et à adapter avant usage. Ce module n’apporte aucun conseil juridique.' +
       ' Variables remplies depuis la fiche : ' + VARS.map(v => '{{' + v + '}}').join(', ') + '. Une variable inconnue reste affichée telle quelle.</p>' +
       '<div class="ct-reg__modeles" data-ct-modeles></div>' +
@@ -689,37 +833,44 @@
     z.addEventListener('input', ev => {
       const d = ev.target.closest('[data-i]'); if (!d) return;
       const i = +d.dataset.i; if (!mod[i]) return;
-      if (ev.target.hasAttribute('data-ct-nom')) mod[i].nom = ev.target.value;
-      else if (ev.target.hasAttribute('data-ct-corps')) { mod[i].corps = ev.target.value.slice(0, MAX_CORPS); const n = $('.ct-mod__n', d); if (n) n.textContent = mod[i].corps.length + ' caractères'; }
+      if (ev.target.hasAttribute('data-ct-nom')) { mod[i].nom = ev.target.value; sale(); }
+      else if (ev.target.hasAttribute('data-ct-corps')) { mod[i].corps = ev.target.value.slice(0, MAX_CORPS); sale(); const n = $('.ct-mod__n', d); if (n) n.textContent = mod[i].corps.length + ' caractères'; }
     });
     z.addEventListener('click', ev => {
       const b = ev.target.closest('button'), d = ev.target.closest('[data-i]'); if (!b || !d) return;
       const i = +d.dataset.i;
       if (b.hasAttribute('data-ct-plier')) { const t = $('[data-ct-corps]', d); if (t) { t.hidden = !t.hidden; b.textContent = t.hidden ? 'Éditer le corps' : 'Replier'; if (!t.hidden) t.focus(); } }
-      else if (b.hasAttribute('data-ct-suppr')) { if (!confirm('Supprimer le modèle « ' + (mod[i] || {}).nom + ' » ?')) return; mod.splice(i, 1); dessiner(); }
+      else if (b.hasAttribute('data-ct-suppr')) { if (!confirm('Supprimer le modèle « ' + (mod[i] || {}).nom + ' » ?')) return; mod.splice(i, 1); sale(); dessiner(); }
     });
     $('[data-ct-ajout]', s).addEventListener('click', () => {
       if (mod.length >= MAX_MODELES) { toast(MAX_MODELES + ' modèles au plus'); return; }
       mod.push({ id: 'm-' + uid(), nom: 'Nouveau modèle', corps: PARTIES + '\n\n1. Objet\nÀ compléter.\n\n' + FAIT_A });
-      dessiner();
+      sale(); dessiner();
     });
     $('[data-ct-defaut]', s).addEventListener('click', () => {
       if (!confirm('Remplacer la liste par les trois modèles livrés ? Tes modèles modifiés seront perdus.')) return;
-      mod = MODELES_DEFAUT.map(m => ({ ...m })); dessiner(); toast('Trois modèles livrés remis : enregistre pour les garder');
+      mod = REG.mod = MODELES_DEFAUT.map(m => ({ ...m })); sale(); dessiner(); toast('Trois modèles livrés remis : enregistre pour les garder');
     });
+    $('[data-ct-lieu]', s).addEventListener('input', ev => { REG.lieu = ev.target.value; sale(); });
+    $('[data-ct-mentions]', s).addEventListener('input', ev => { REG.mentions = ev.target.value; sale(); });
     $('[data-ct-reg-ok]', s).addEventListener('click', () => {
-      if (mod.some(m => !String(m.nom || '').trim())) { toast('Donne un nom à chaque modèle avant d’enregistrer (ou supprime-le)'); return; }
-      const propres = mod.filter(m => String(m.nom || '').trim()).slice(0, MAX_MODELES);
-      if (!propres.length) { toast('Garde au moins un modèle'); return; }
-      ecrireReglages({ modeles: propres, mentions: $('[data-ct-mentions]', s).value.trim(), lieu: $('[data-ct-lieu]', s).value.trim() });
-      sauver(); toast('Contrats : modèles et signature enregistrés'); route();
+      REG.lieu = $('[data-ct-lieu]', s).value; REG.mentions = $('[data-ct-mentions]', s).value;
+      if (enregistrerModeles(REG)) route();
     });
   }
 
   /* ---------- branchements ---------- */
   CRM.on('chargement', validerTout);
   CRM.on('rendu', ({ vue, param }) => {
-    if (CT.ouvert && (vue !== 'contact' || param !== CT.contactId)) fermer(true);
+    if (CT.ouvert && (vue !== 'contact' || param !== CT.contactId)) {
+      /* Retour arrière du navigateur, éditeur ouvert : on propose d'enregistrer au lieu de tout jeter en silence. */
+      if (CT.sale && !CT.lecture && confirm('Le contrat ouvert a des modifications non enregistrées.\n\nOK : les enregistrer · Annuler : les abandonner')) enregistrer(true);
+      fermer(true);
+    }
+    if (vue !== 'reglages' && REG) {
+      if (REG.sale && !restreint() && confirm('Les modèles de contrat ont des modifications non enregistrées.\n\nOK : les enregistrer · Annuler : les abandonner')) enregistrerModeles(REG);
+      REG = null;
+    }
     if (vue === 'contact') injecterFiche(param);
     else if (vue === 'reglages') injecterReglages();
   });
@@ -741,11 +892,23 @@
   window.addEventListener('keydown', e => {
     if (!CT.ouvert) return;
     if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); fermer(); return; }
+    if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) { pieger(e, $('.ct')); return; }
     const saisie = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
     if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') || (!saisie && (e.key === '/' || e.key.toLowerCase() === 'n'))) e.stopImmediatePropagation();
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopImmediatePropagation(); enregistrer(); }
   }, true);
-  window.addEventListener('beforeunload', e => { if (CT.ouvert && CT.sale && !CT.lecture) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', e => { if ((CT.ouvert && CT.sale && !CT.lecture) || (REG && REG.sale)) { e.preventDefault(); e.returnValue = ''; } });
+  /* Focus clavier gardé dans l'éditeur : Tab sur le dernier élément revient au premier, Maj+Tab l'inverse. */
+  function pieger(e, boite) {
+    if (!boite) return;
+    const sel = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+    const els = $$(sel, boite).filter(x => !x.closest('[inert],fieldset[disabled],[hidden]') && x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden');
+    if (!els.length) { e.preventDefault(); return; }
+    const premier = els[0], dernier = els[els.length - 1], ici = document.activeElement;
+    if (!boite.contains(ici)) { e.preventDefault(); (e.shiftKey ? dernier : premier).focus(); return; }
+    if (e.shiftKey && ici === premier) { e.preventDefault(); dernier.focus(); }
+    else if (!e.shiftKey && ici === dernier) { e.preventDefault(); premier.focus(); }
+  }
 
   /* Accès pour les tests et d'autres modules (lecture, calcul, ouverture). */
   window.Contrats = {
@@ -755,8 +918,8 @@
     liste: id => { const c = contact(id); return c ? contratsDe(c).map(x => ({ ...x })) : []; },
     /* Lien du brouillon de message : aucun envoi, c'est l'application du téléphone qui l'ouvre. */
     lienMessage: (id, contratId) => { const c = contact(id); if (!c) return ''; const ct = contratsDe(c).find(x => x.id === contratId); return ct ? lienMessage(c, ct) : ''; },
-    creer: (id, modeleId) => { const c = contact(id); if (!c) return false; const m = reglages().modeles.find(x => x.id === modeleId) || reglages().modeles[0]; ouvrir(c, nouveauForm(c, m), false); return true; },
-    ouvrir: (id, contratId) => { const c = contact(id); if (!c) return false; const ct = contratsDe(c).find(x => x.id === contratId); if (!ct) return false; ouvrir(c, formDepuis(ct), ct.statut === 'signe'); return true; },
+    creer: (id, modeleId) => { const c = contact(id); if (!c || lectureSeule()) return false; const m = reglages().modeles.find(x => x.id === modeleId) || reglages().modeles[0]; ouvrir(c, nouveauForm(c, m), false); return true; },
+    ouvrir: (id, contratId) => { const c = contact(id); if (!c) return false; const ct = contratsDe(c).find(x => x.id === contratId); if (!ct) return false; ouvrir(c, formDepuis(ct, c), ct.statut === 'signe'); return true; },
     fermer
   };
 })();

@@ -1,0 +1,7 @@
+/* Sélecteur de langue FR / EN (posé par i18n.js) : écran de connexion et en-tête de Réglages. Cible de 44 px. */
+.wk-langue{position:relative;display:inline-flex;align-items:center;align-self:flex-start}
+.wk-langue__ico{position:absolute;left:12px;pointer-events:none;font-size:14px;line-height:1;opacity:.8}
+.wk-langue__choix{appearance:none;-webkit-appearance:none;min-height:44px;min-width:44px;padding:0 34px 0 36px;border-radius:10px;border:1px solid var(--trait2,#333);background:var(--carte,#111) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23999'/%3E%3C/svg%3E") no-repeat right 14px center;color:var(--blanc,#fff);font:inherit;font-size:14px;cursor:pointer}
+.wk-langue__choix:focus-visible{outline:2px solid var(--lime,#c6ff3d);outline-offset:2px}
+.wk-langue--cx{margin-top:4px}
+.wk-langue--reglages{align-self:flex-end}

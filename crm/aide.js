@@ -313,8 +313,18 @@
   const sel = (s, r) => (r || document).querySelector(s);
 
   /* ---------- page d'aide ---------- */
+  /* Module éteint dans Réglages : app.js renverrait sur le Tableau sans rien dire. On l'explique à la place du lien. */
+  const MODULES_LIENS = { '#/prospection': ['prospection', 'Prospection (page À contacter)'], '#/appels': ['appels', 'Journal des appels'] };
+  function moduleEteint(h) {
+    const m = MODULES_LIENS[h];
+    try { return m && typeof modules === 'function' && modules()[m[0]] === false ? m[1] : ''; } catch (e) { return ''; }
+  }
   function htmlRep(sujetId, i, rep) {
-    const liens = rep.l.map(([h, lib]) => '<a class="btn btn--petit" href="' + h + '">' + lib + '</a>').join('');
+    const liens = rep.l.map(([h, lib]) => {
+      const eteint = moduleEteint(h);
+      return eteint ? '<p class="ai-eteint">Le module « ' + eteint + ' » est éteint : rallume-le dans <a href="#/reglages">Réglages</a>, rubrique « Modules ».</p>'
+        : '<a class="btn btn--petit" href="' + h + '">' + lib + '</a>';
+    }).join('');
     return '<div class="ai-rep" data-ai-rep="' + sujetId + '-' + i + '">' +
       '<b class="ai-rep__q">' + rep.q + '</b>' +
       '<p class="ai-rep__r">' + rep.r + '</p>' +
@@ -343,17 +353,19 @@
     });
     filtrer();
   }
+  /* Recherche insensible aux accents, à la casse et à l'apostrophe typographique (« equipe » trouve « Équipe »). */
+  const plat = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’‘]/g, "'").replace(/œ/g, 'oe').replace(/æ/g, 'ae');
   /* Filtre sans réécrire la page : la saisie ne perd pas le focus. */
   function filtrer() {
     const zone = sel('[data-aide-liste]'); if (!zone) return;
-    const q = A.q.trim().toLowerCase();
+    const q = plat(A.q.trim());
     let vus = 0;
     SUJETS.forEach(s => {
       const sec = sel('[data-ai-sujet="' + s.id + '"]', zone); if (!sec) return;
       let n = 0;
       s.reps.forEach((rep, i) => {
         const el = sel('[data-ai-rep="' + s.id + '-' + i + '"]', sec); if (!el) return;
-        const ok = !q || (s.titre + ' ' + rep.q + ' ' + rep.r).toLowerCase().includes(q);
+        const ok = !q || plat(s.titre + ' ' + rep.q + ' ' + rep.r).includes(q);
         el.hidden = !ok;
         if (ok) n++;
       });

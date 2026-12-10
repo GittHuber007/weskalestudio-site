@@ -65,13 +65,14 @@
     const d = defDecl(d0.type);
     Object.keys(d).forEach(k => { if (k !== 'type') d[k] = typeof d[k] === 'number' ? N(d0[k], 0, d0.type === 'anniversaire' ? 60 : 365, d[k]) : S(d0[k], 60); });
     let invalide = '';
-    ['vers', 'depuis', 'etape'].forEach(k => { if (d[k] && !etapeOk(d[k])) { d[k] = ''; invalide = 'étape supprimée'; } });
+    /* Étape supprimée : la valeur est GARDÉE (rien n'est vidé ni retiré) et la règle passe « à revoir ». */
+    ['vers', 'depuis', 'etape'].forEach(k => { if (d[k] && !etapeOk(d[k])) invalide = 'étape supprimée'; });
     if ('origine' in d && !ORIGINES.some(o => o[0] === d.origine)) d.origine = 'manuel';
     if ('issue' in d && d.issue && !ISSUES.some(i => i[0] === d.issue)) d.issue = '';
     if ('quoi' in d && !RDVS.some(o => o[0] === d.quoi)) d.quoi = '';
     const conditions = (Array.isArray(r.conditions) ? r.conditions : []).slice(0, 10).filter(k => k && CHAMPS.some(x => x[0] === k.champ)).map(k => {
       const ops = opsDe(k.champ); return { champ: k.champ, op: ops.some(o => o[0] === k.op) ? k.op : ops[0][0], valeur: S(k.valeur, 80) };
-    }).filter(k => { if (k.champ === 'etape' && !etapeOk(k.valeur)) { invalide = 'étape supprimée'; return false; } return true; });
+    }).filter(k => { if (k.champ === 'etape' && !etapeOk(k.valeur)) { invalide = 'étape supprimée'; return !!k.valeur; } return true; });
     const actions = (Array.isArray(r.actions) ? r.actions : []).slice(0, 10).filter(a => a && ACTS.some(x => x[0] === a.type)).map(a => {
       const o = defAct(a.type);
       if ('titre' in o) o.titre = S(a.titre, 140);
@@ -79,9 +80,9 @@
       if ('tag' in o) o.tag = S(a.tag, 40);
       if ('modele' in o) o.modele = S(a.modele, 80);
       if ('delai' in o) { o.unite = a.unite === 'heures' ? 'heures' : 'jours'; o.delai = N(a.delai, 0, o.unite === 'heures' ? 720 : 365, o.delai); o.heure = /^\d{2}:\d{2}$/.test(a.heure || '') ? a.heure : '10:00'; o.relance = a.relance === true; }
-      if ('etape' in o) o.etape = etapeOk(a.etape) ? a.etape : '';
+      if ('etape' in o) o.etape = S(a.etape, 60);
       return o;
-    }).filter(a => { if (a.type === 'etape' && !a.etape) { invalide = 'étape supprimée'; return false; } return true; });
+    }).filter(a => { if (a.type === 'etape' && !etapeOk(a.etape)) { invalide = 'étape supprimée'; return !!a.etape; } return true; });
     if (r.invalide && !invalide) invalide = S(r.invalide, 60);
     return { id: r.id, nom: S(r.nom, 80) || 'Règle sans nom', active: r.active === true && !invalide, ...(invalide ? { invalide } : {}), declencheur: d, conditions, actions,
       lot: r.lot === true, arret: r.arret !== false, creeLe: N(r.creeLe, 0, 1e14, Date.now()), ...(typeof r.modele === 'string' ? { modele: S(r.modele, 40) } : {}) };
@@ -127,6 +128,43 @@
     D.automatisationsFaites = D.automatisationsFaites.filter(f => f && typeof f.id === 'string' && Number.isFinite(f.q) && vus.has(f.id.split('|')[0]) && ids.has(f.id.split('|')[1])).slice(-MAX_FAITES);
   }
   const regle = id => (D.automatisations || []).find(r => r.id === id);
+  /* Étape supprimée PENDANT la session, sans recharger : une règle qui la vise s'éteint tout de suite et passe
+     « à revoir » (avant : elle restait active et envoyait des contacts dans une étape fantôme). Les valeurs ne sont
+     pas effacées ici ; au rechargement, propre() fait le reste comme avant. */
+  function refsCassees(r) {
+    const d = r.declencheur || {};
+    if (['vers', 'depuis', 'etape'].some(k => d[k] && !etapeOk(d[k]))) return true;
+    if ((r.conditions || []).some(k => k && k.champ === 'etape' && k.valeur && !etapeOk(k.valeur))) return true;
+    return (r.actions || []).some(a => a && a.type === 'etape' && !etapeOk(a.etape));
+  }
+  function revalider() {
+    if (!etat()) return 0;
+    let n = 0;
+    D.automatisations.forEach(r => {
+      if (!r || !refsCassees(r) || (!r.active && r.invalide === 'étape supprimée')) return;
+      const etait = r.active;
+      r.active = false; r.invalide = 'étape supprimée'; n++;
+      journaliser(r, null, 'Réglage', 'bloque', 'Règle ' + (etait ? 'désactivée' : 'marquée à revoir') + ' : elle vise une étape supprimée');
+    });
+    return n;
+  }
+  /* Un même fait ne relance pas une règle : tâche recochée (même tâche), tag retapé (même tag, casse comprise).
+     Clé gardée dans D.automatisationsFaites : règle|contact|fait. Une clé de tag tombe dès que le tag est retiré. */
+  const cleTag = t => sansAccents(String(t || '')).toLowerCase().replace(/\|/g, ' ').trim();
+  function faitDe(type, x, c) {
+    if (type === 'tache-faite') return x.t && typeof x.t.id === 'string' ? 'tache:' + x.t.id : '';
+    if (type === 'tag') return x.tag ? 'tag:' + cleTag(x.tag) : '';
+    return '';
+  }
+  function purgerTags() {
+    if (!etat() || !D.automatisationsFaites.length) return;
+    const av = D.automatisationsFaites.length;
+    D.automatisationsFaites = D.automatisationsFaites.filter(f => {
+      const p = f.id.split('|'); if (!p[2] || p[2].indexOf('tag:') !== 0) return true;
+      const c = contact(p[1]); return !!c && (c.tags || []).some(t => 'tag:' + cleTag(t) === p.slice(2).join('|'));
+    });
+    return av !== D.automatisationsFaites.length;
+  }
   const nouvelId = () => 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   /* ---------- journal d'exécution ---------- */
@@ -176,7 +214,7 @@
     }
     return '';
   }
-  const titreMessage = a => a.titre || (a.modele ? 'Envoyer le message « ' + a.modele + ' »' : 'Choisir et envoyer un message type');
+  const titreMessage = a => a.titre || (a.modele ? 'Préparer le message « ' + a.modele + ' »' : 'Choisir et préparer un message type');
   const resume = r => 'Quand ' + declTexte(r.declencheur) + (r.conditions.length ? ' · si ' + r.conditions.map(condTexte).join(' et ') : '') + ' · alors ' + (r.actions.map(actTexte).join(', ') || 'rien');
   function evtTexte(type, x) {
     switch (type) {
@@ -269,8 +307,10 @@
         const txt = 'tâche « ' + titre + ' » le ' + fmtHeure(ech) + (a.relance ? ' (relance)' : '');
         const g = (a.relance || a.type === 'message') && bloque(c);
         if (g) return { txt, ok: false, raison: g };
-        if (a.relance) { const rb = relanceBloquee(r, c, ech, virtuels); if (rb) return { txt, ok: false, raison: rb }; virtuels.push(ech); }
         if (!titre) return { txt, ok: false, raison: 'titre vide' };
+        /* La règle repart pour le même fait (heure du rendez-vous corrigée, tag retapé…) : pas de 2e tâche identique ouverte. */
+        if (D.taches.some(t => t.regle === r.id && t.contact === c.id && !t.fait && t.titre === titre)) return { txt, ok: false, raison: 'la même tâche de cette règle est déjà ouverte' };
+        if (a.relance) { const rb = relanceBloquee(r, c, ech, virtuels); if (rb) return { txt, ok: false, raison: rb }; virtuels.push(ech); }
         if (!sim) {
           const t = { id: uid(), contact: c.id, titre, echeance: ech, fait: false, cree: Date.now(), regle: r.id };
           if (a.relance) { t.relance = true; t.etapeRelance = c.etape; }
@@ -282,6 +322,7 @@
       }
       case 'etape': {
         const txt = 'étape → « ' + libEtape(a.etape) + ' »';
+        if (!etapeOk(a.etape)) return { txt, ok: false, raison: 'étape supprimée' };
         if (c.etape === a.etape) return { txt, ok: false, raison: 'déjà à cette étape' };
         if (!sim) { interne++; try { changerEtape(c, a.etape, true, true); } finally { interne--; } }
         return { txt, ok: true };
@@ -366,10 +407,25 @@
     const c = type === 'tache-faite' ? (x.t && x.t.contact ? contact(x.t.contact) : null) : x.c;
     if (!c || !D.contacts.includes(c)) return;   /* tâche sans client, contact supprimé : rien */
     if (type === 'etape' || type === 'appel') arreterRelances(type, x, c);
+    revalider();
     if (!D.automatisations.some(r => r.active && r.declencheur.type === type)) return;
     const enLot = (type === 'etape' && x.lot && !interne) || (type === 'contact-cree' && x.origine === 'import');
     if (enLot) { file.push({ type, x: { ...x }, c }); if (!fileProgrammee) { fileProgrammee = true; queueMicrotask(viderFile); } return; }
-    traiter(type, x, c, D.automatisations.filter(r => r.active && r.declencheur.type === type));
+    /* Tag déjà présent sous une autre casse (« VIP » alors que « vip » y est) : ce n'est pas un nouveau tag. */
+    if (type === 'tag' && (c.tags || []).filter(t => cleTag(t) === cleTag(x.tag)).length > 1) return;
+    let regles = D.automatisations.filter(r => r.active && r.declencheur.type === type);
+    const fait = faitDe(type, x, c);
+    if (fait) {
+      const faites = new Set(D.automatisationsFaites.map(f => f.id));
+      regles = regles.filter(r => {
+        if (!faites.has(r.id + '|' + c.id + '|' + fait)) return true;
+        if (correspond(r, type, x)) journaliser(r, c, evtTexte(type, x), 'bloque', 'Déjà exécutée pour ce fait : rien de refait');
+        return false;
+      });
+    }
+    traiter(type, x, c, regles);
+    if (fait) regles.filter(r => correspond(r, type, x)).forEach(r => D.automatisationsFaites.push({ id: r.id + '|' + c.id + '|' + fait, q: Date.now() }));
+    if (D.automatisationsFaites.length > MAX_FAITES) D.automatisationsFaites.splice(0, D.automatisationsFaites.length - MAX_FAITES);
   }
   /* Changement en lot ou import : traité d'un seul passage après la boucle de l'app, un seul enregistrement, une ligne de journal par règle.
      Un « lot » d'un seul contact (ex. date d'envoi du devis saisie dans la fiche) est traité comme un changement simple. */
@@ -439,6 +495,7 @@
   }
   function scanDelais() {
     if (!etat()) return 0;
+    revalider();
     const regles = D.automatisations.filter(r => r.active && DELAIS.includes(r.declencheur.type));
     if (!regles.length) return 0;
     const faites = new Set(D.automatisationsFaites.map(f => f.id)), act = derniereActivite();
@@ -570,7 +627,9 @@
     if (Date.now() - (c.maj || c.cree || 0) > 14 * JOUR) ajoute(-10, 'rien depuis 14 jours');
     return { n: Math.max(0, Math.min(100, n)), pourquoi };
   }
-  let seulementAppelables = false;
+  const appelable = c => !!(heureLocale(c) || {}).appelable;
+  const CLE_APPELABLES = 'wkcrm-appelables';
+  let seulementAppelables = (() => { try { return localStorage.getItem(CLE_APPELABLES) === '1'; } catch (e) { return false; } })();
 
   function cleSite(c) {
     if (!c.site) return '';
@@ -619,7 +678,7 @@
   }
   function modaleDoublons() {
     const gs = groupesDoublons();
-    $('#modale').innerHTML = `<h2>Doublons probables · ${gs.length}</h2>
+    $('#modale').innerHTML = `<h2 data-doublons-modale>Doublons probables · ${gs.length}</h2>
       <p class="vide" style="padding:0 0 10px">Rien n'est fusionné sans ton clic. La fiche la plus ancienne est gardée ; ses champs vides sont complétés, rien n'est écrasé ; tâches, notes et appels passent sur elle.</p>
       <div class="liste">${gs.map(g => `<div class="ligne" style="flex-wrap:wrap"><div class="ligne__t"><b>${g.contacts.map(c => esc(nomContact(c)) + ' <small>(' + esc(libEtape(c.etape)) + ')</small>').join(' + ')}</b><small>En commun : ${esc(g.raisons.join(', '))}</small></div>
         <button class="btn btn--petit btn--lime" data-fusion="${esc(g.cle)}">Fusionner</button><button class="btn btn--petit" data-pas-doublon="${esc(g.cle)}">Pas un doublon</button></div>`).join('') || '<p class="vide">Aucun doublon probable.</p>'}</div>
@@ -634,7 +693,9 @@
     l.slice(1).forEach(a => fusionner(l[0], a));
     if (l[0].projet) automatismes(l[0]);
     sauver(); route(); modaleDoublons();
-    toastAction('Fiches fusionnées', 'Annuler', () => { D = nettoyer(JSON.parse(avant)); migrerAppels(); sauver(); route(); });
+    toastAction('Fiches fusionnées', 'Annuler', () => { D = nettoyer(JSON.parse(avant)); migrerAppels(); sauver(); route();
+      /* La fenêtre Doublons encore ouverte montre de nouveau les fiches rétablies. */
+      if (!$('#voile').hidden && $('#modale [data-doublons-modale]')) modaleDoublons(); });
   }
 
   /* Ajouts aux pages de l'app, après chaque rendu. */
@@ -647,11 +708,15 @@
       let vus = 0;
       lignes.forEach(({ tr, c, s }) => {
         tr.querySelector('td').insertAdjacentHTML('afterbegin', `<span class="tag" data-score title="${esc(s.pourquoi.join(' · '))}">${s.n}</span> `);
-        tr.hidden = seulementAppelables && !(heureLocale(c) || {}).appelable; if (!tr.hidden) vus++;
+        tr.hidden = seulementAppelables && !appelable(c); if (!tr.hidden) vus++;
         tb.appendChild(tr);
       });
+      /* app.js filtre déjà TOUTE la liste avant la coupe à 100 (CRM.auto.filtreAppelables) et donne le compte
+         dans data-fpr-nb. Avec un app.js plus ancien, on retombe sur les lignes affichées. */
+      const nbEl = v.querySelector('[data-fpr-nb]'), total = nbEl && nbEl.dataset.fprAppelables === '1' ? Number(nbEl.dataset.fprNb) || 0 : vus;
+      if (seulementAppelables && lignes.length && !vus) tb.insertAdjacentHTML('beforeend', '<tr><td colspan="5" class="vide">Personne n’est appelable maintenant parmi ces lignes (heure locale du contact).</td></tr>');
       const f = v.querySelector('.filtres');
-      if (f) f.insertAdjacentHTML('beforeend', `<label class="btn" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-appelables ${seulementAppelables ? 'checked' : ''}> Appelables maintenant${seulementAppelables ? ' (' + vus + ')' : ''}</label>`);
+      if (f) f.insertAdjacentHTML('beforeend', `<label class="btn" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-appelables ${seulementAppelables ? 'checked' : ''}> Appelables maintenant${seulementAppelables ? ' (' + total + ')' : ''}</label>`);
     }
     if (vue === 'suivi') {
       const k = contactesSansRelance().length, tete = v.querySelector('.tete');
@@ -665,7 +730,8 @@
       const h = [...v.querySelectorAll('section.bloc h2')].find(x => /^Désinscrits/.test(x.textContent));
       const r = D.reglages || {};
       if (h) h.parentElement.insertAdjacentHTML('beforebegin', `<section class="bloc"><h2>Automatisations <a class="btn btn--petit" href="#/automatisations">Ouvrir</a></h2><p class="vide" style="padding-top:0">Les règles (relances, accueil client, avis…) se règlent dans la page Automatisations. Rien n'est envoyé : elles créent des tâches.</p>
-        <label style="display:block;margin-top:4px"><span class="mono">Lien de la fiche d'avis (variable {lien_avis})</span><input class="champ" data-reglage-auto="lienAvis" value="${esc(r.lienAvis || '')}" placeholder="https://…"></label></section>`);
+        <label style="display:block;margin-top:4px"><span class="mono">Lien de la fiche d'avis (variable {lien_avis})</span><input class="champ" data-reglage-auto="lienAvis" value="${esc(r.lienAvis || '')}" placeholder="https://…"></label>
+        <p class="vide" style="padding:4px 0 0">Le même lien sert aux messages types et aux demandes d'avis (bloc « Notifications et avis »).</p></section>`);
     }
     if (vue === 'contact') {
       const c = contact(param), b = v.querySelector('[data-relances]');
@@ -680,15 +746,22 @@
     else if (t.dataset.doublons !== undefined) modaleDoublons();
     else if (t.dataset.fusion) fusionnerGroupe(t.dataset.fusion);
     else if (t.dataset.pasDoublon) { D.pasDoublons = [...new Set([...(D.pasDoublons || []), t.dataset.pasDoublon])]; sauver(); modaleDoublons(); }
-    else if (t.dataset.relancesSerie) { const c = contact(t.dataset.relancesSerie); if (demarrerRelances(c, true)) { sauver(); route(); } }
+    else if (t.dataset.relancesSerie) { const c = contact(t.dataset.relancesSerie); if (demarrerRelances(c, true)) { sauver(); route();
+      toast('Relance 1 planifiée le ' + fmtDate(a10h(2)) + ' à 10 h. La relance 2 sera planifiée 2 jours après, une fois la relance 1 faite.'); } }
   });
   document.addEventListener('change', e => {
     const t = e.target; if (!D) return;
-    if (t.matches('[data-appelables]')) { seulementAppelables = t.checked; route(); }
+    if (t.matches('[data-appelables]')) { seulementAppelables = t.checked; try { localStorage.setItem(CLE_APPELABLES, t.checked ? '1' : '0'); } catch (e) {} route(); }
     else if (t.matches('[data-reglage-auto]')) {
       const k = t.dataset.reglageAuto, val = t.value.trim();
       if (k === 'lienAvis' && val && !/^https:\/\//i.test(val)) { toast('Le lien doit commencer par https://'); return; }
-      D.reglages = { ...(D.reglages || {}), [k]: val }; sauver(); toast('Réglage enregistré');
+      D.reglages = { ...(D.reglages || {}), [k]: val };
+      if (k === 'lienAvis') {
+        /* Une seule clé : le bloc « Notifications et avis » lit et écrit ce même lien. */
+        const av = D.reglages.avis; if (av && typeof av === 'object' && !Array.isArray(av)) D.reglages.avis = { ...av, lien: val };
+        const autre = document.querySelector('[data-nf-a="lien"]'); if (autre) autre.value = val;
+      }
+      sauver(); toast('Réglage enregistré');
     }
   });
 
@@ -697,10 +770,13 @@
   const sel = (path, options, val, extra = '') => `<select class="champ" data-au-path="${path}" ${extra}>${options.map(([v, l]) => `<option value="${esc(v)}" ${String(val) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   const inp = (path, val, extra = '') => `<input class="champ" data-au-path="${path}" value="${esc(val)}" ${extra}>`;
   const lab = (t, html) => `<label><span class="mono">${esc(t)}</span>${html}</label>`;
-  const optsEtapes = tous => [['', tous], ...etapesVisibles()];
+  /* Une valeur absente de la liste (étape supprimée ou d'un autre pipeline) reste affichée telle quelle, jamais remplacée en silence. */
+  const horsListe = v => v && !etapesVisibles().some(e => e[0] === v) ? [[v, etapeOk(v) ? libEtape(v) : 'Étape supprimée : à remplacer']] : [];
+  const optsEtapes = (tous, v) => [['', tous], ...etapesVisibles(), ...horsListe(v)];
 
   function vAutomatisations(param) {
     if (!etat()) return '';
+    if (revalider()) sauver();
     if (param) {
       if (Bid !== param) {
         const r = param === 'nouvelle' ? null : regle(param);
@@ -715,6 +791,9 @@
     const l7 = log.filter(l => l.q >= sem && l.r);
     const ouvertes = D.taches.filter(t => t.regle && !t.fait).length;
     const absents = MODELES.filter(pourCetEspace).filter(m => !rs.some(r => r.id === m.id));
+    const titresMT = new Set((D.modeles || []).map(m => m.titre));
+    const mtPerdus = r => [...new Set(r.actions.filter(a => a.type === 'message' && a.modele && !titresMT.has(a.modele)).map(a => a.modele))];
+    const tagMT = r => mtPerdus(r).map(m => ' <span class="tag tag--alerte" data-au-mt-perdu>message type introuvable : ' + esc(court(m, 40)) + '</span>').join('');
     return `<div class="tete"><div><h1>Automatisations</h1><p>Quand… Si… Alors… Les règles créent des tâches, des notes et des tags. Elles n'envoient jamais rien : c'est toi qui envoies.</p></div>
       <div class="actions"><button class="btn" data-au-tester="">Tester sur un contact</button><a class="btn btn--lime" href="#/automatisations/nouvelle">+ Nouvelle règle</a></div></div>
     <div class="kpis">
@@ -725,7 +804,7 @@
     </div>
     <section class="bloc auto-bloc"><h2>Règles <span class="tag">${rs.length}</span></h2><div class="liste">${rs.map(r => `<div class="ligne auto-regle">
       <label class="interrupteur" title="${r.active ? 'Désactiver' : 'Activer'}"><input type="checkbox" data-au-actif="${esc(r.id)}" ${r.active ? 'checked' : ''} aria-label="Règle active : ${esc(r.nom)}"><i></i></label>
-      <div class="ligne__t"><b>${esc(r.nom)}${r.invalide ? ' <span class="tag tag--alerte">à revoir : ' + esc(r.invalide) + '</span>' : r.active ? '' : ' <span class="tag">désactivée</span>'}</b><small>${esc(resume(r))}</small></div>
+      <div class="ligne__t"><b>${esc(r.nom)}${r.invalide ? ' <span class="tag tag--alerte">à revoir : ' + esc(r.invalide) + '</span>' : r.active ? '' : ' <span class="tag">désactivée</span>'}${tagMT(r)}</b><small>${esc(resume(r))}</small></div>
       <span class="auto-boutons"><button class="btn btn--petit" data-au-tester="${esc(r.id)}">Tester</button><a class="btn btn--petit" href="#/automatisations/${esc(r.id)}">Modifier</a><button class="btn btn--petit" data-au-dupliquer="${esc(r.id)}">Dupliquer</button><button class="mini" data-au-suppr="${esc(r.id)}" aria-label="Supprimer la règle ${esc(r.nom)}" title="Supprimer">×</button></span>
     </div>`).join('') || '<p class="vide">Aucune règle. Crée-en une ou ajoute un modèle.</p>'}</div></section>
     ${absents.length ? `<section class="bloc auto-bloc"><h2>Modèles à ajouter</h2><div class="liste">${absents.map(m => `<div class="ligne"><div class="ligne__t"><b>${esc(m.nom)}</b><small>${esc(resume(propre(m)))}</small></div><button class="btn btn--petit" data-au-modele="${esc(m.id)}">Ajouter</button></div>`).join('')}</div></section>` : ''}
@@ -744,19 +823,19 @@
   function vueEditeur() {
     const d = B.declencheur, t = d.type;
     const p = [];
-    if (t === 'etape') p.push(lab('Vers', sel('d.vers', optsEtapes("N'importe quelle étape"), d.vers)), lab('Depuis', sel('d.depuis', optsEtapes("N'importe quelle étape"), d.depuis)));
+    if (t === 'etape') p.push(lab('Vers', sel('d.vers', optsEtapes("N'importe quelle étape", d.vers), d.vers)), lab('Depuis', sel('d.depuis', optsEtapes("N'importe quelle étape", d.depuis), d.depuis)));
     if (t === 'contact-cree') p.push(lab('Origine', sel('d.origine', ORIGINES, d.origine)));
     if (t === 'tag') p.push(lab('Tag (vide : n’importe lequel)', inp('d.tag', d.tag, 'maxlength="40"')));
     if (t === 'appel') p.push(lab('Résultat', sel('d.issue', [['', 'Tous les résultats'], ...ISSUES], d.issue)));
     if (t === 'rdv') p.push(lab('Quand le rendez-vous est', sel('d.quoi', RDVS, d.quoi)));
     if (t === 'tache-faite') p.push(lab('Titre contenant (facultatif)', inp('d.contient', d.contient, 'maxlength="60"')));
-    if (['inactif', 'devis-expire', 'hebergement', 'anniversaire'].includes(t)) p.push(lab(t === 'anniversaire' ? 'Jours avant (0 = le jour même)' : 'N jours', inp('d.jours', d.jours, 'type="number" min="0" max="365" data-au-num')));
-    if (t === 'inactif') p.push(lab('À l’étape', sel('d.etape', optsEtapes('Toute étape active'), d.etape)));
+    if (['inactif', 'devis-expire', 'hebergement', 'anniversaire'].includes(t)) p.push(lab(t === 'anniversaire' ? 'Jours avant (0 = le jour même, 60 au plus)' : 'N jours (365 au plus)', inp('d.jours', d.jours, 'type="number" min="0" max="' + maxJours(t) + '" data-au-num')));
+    if (t === 'inactif') p.push(lab('À l’étape', sel('d.etape', optsEtapes('Toute étape active', d.etape), d.etape)));
     const champVal = (k, i) => {
       const path = 'c.' + i + '.valeur';
       if (k.champ === 'source') return sel(path, [['', '—'], ...SOURCES.map(s => [s, s])], k.valeur);
       if (k.champ === 'metier') return sel(path, [['', '—'], ...listeMetiers().map(m => [m, m])], k.valeur);
-      if (k.champ === 'etape') return sel(path, [['', '—'], ...etapesVisibles()], k.valeur);
+      if (k.champ === 'etape') return sel(path, [['', '—'], ...etapesVisibles(), ...horsListe(k.valeur)], k.valeur);
       if (k.champ === 'cle') return '<span></span>';
       if (k.champ === 'valeur') return inp(path, k.valeur, 'type="number" min="0" step="100" aria-label="Valeur minimale"');
       if (k.champ === 'pays') return inp(path, k.valeur, 'list="au-pays" maxlength="80" aria-label="Pays"') + `<datalist id="au-pays">${[...new Set(D.contacts.map(paysDe))].sort().map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
@@ -773,10 +852,10 @@
         if (!modeles.length) f.push('<p class="vide" style="padding:0">Aucun message type pour l’instant : crée-les dans <a href="#/reglages" style="color:var(--lime)">Réglages</a>.</p>');
       }
       if (a.type === 'tache' || a.type === 'message') {
-        f.push(`<div class="auto-grille">${lab('Délai', inp(q + 'delai', a.delai, 'type="number" min="0" max="365" data-au-num'))}${lab('Unité', sel(q + 'unite', [['jours', 'jours (J+N)'], ['heures', 'heures']], a.unite))}${a.unite === 'heures' ? '' : lab('Heure', inp(q + 'heure', a.heure, 'type="time"'))}</div>`);
+        f.push(`<div class="auto-grille">${lab('Délai', inp(q + 'delai', a.delai, 'type="number" min="0" max="' + maxDelai(a) + '" data-au-num'))}${lab('Unité', sel(q + 'unite', [['jours', 'jours (J+N)'], ['heures', 'heures']], a.unite))}${a.unite === 'heures' ? '' : lab('Heure', inp(q + 'heure', a.heure, 'type="time"'))}</div>`);
         f.push(`<label class="auto-case"><input type="checkbox" data-au-path="${q}relance" ${a.relance ? 'checked' : ''}> C'est une relance (2 au plus, 48 h d'écart, bloquée si désinscrit ou alcool)</label>`);
       }
-      if (a.type === 'etape') f.push(lab('Nouvelle étape', sel(q + 'etape', etapesVisibles(), a.etape)));
+      if (a.type === 'etape') f.push(lab('Nouvelle étape', sel(q + 'etape', [...etapesVisibles(), ...horsListe(a.etape)], a.etape)));
       if (a.type === 'tag-ajout' || a.type === 'tag-retrait') f.push(lab('Tag', inp(q + 'tag', a.tag, 'maxlength="40"')));
       if (a.type === 'note') f.push(lab('Texte de la note', `<textarea class="champ" data-au-path="${q}texte" maxlength="500" style="min-height:70px">${esc(a.texte)}</textarea>`));
       if (a.type === 'relances') f.push('<p class="vide" style="padding:0">Relance 1 à J+2 ; la relance 2 est planifiée deux jours après que la relance 1 est faite (tâche cochée ou message type préparé) ; puis une tâche « Passer en Perdu ? ». Tout s’arrête dès que le contact répond (appel où il décroche, changement d’étape). 2 relances au plus, jamais pour un contact désinscrit, qui vend de l’alcool ou perdu.</p>');
@@ -787,6 +866,7 @@
     return `<a class="retour" href="#/automatisations">← Automatisations</a>
     <div class="tete"><div><h1>${Bid === 'nouvelle' ? 'Nouvelle règle' : 'Modifier la règle'}</h1><p>${B.active ? 'Règle active : les changements s’appliquent dès l’enregistrement.' : 'Règle désactivée : active-la dans la liste quand elle est prête.'}</p></div>
       <div class="actions"><button class="btn" data-au-tester-brouillon>Tester sur un contact</button><button class="btn btn--lime" data-au-enregistrer>Enregistrer</button></div></div>
+    ${refsCassees(B) ? '<div class="bandeau" data-au-a-revoir>À revoir : cette règle vise une étape supprimée (marquée « Étape supprimée : à remplacer »). Choisis une autre étape, puis enregistre.</div>' : ''}
     <section class="bloc auto-bloc"><div class="champs" style="margin-top:0">${lab('Nom de la règle', inp('nom', B.nom, 'maxlength="80" placeholder="Ex. Relance après le devis"'))}</div></section>
     <section class="bloc auto-bloc"><h2><span class="auto-mot">Quand…</span></h2><div class="champs" style="margin-top:0">${lab('Déclencheur', sel('d.type', DECLS, t))}${p.length ? `<div class="champs--2">${p.join('')}</div>` : ''}
       ${t === 'etape' ? `<label class="auto-case"><input type="checkbox" data-au-path="lot" ${B.lot ? 'checked' : ''}> Aussi lors d'un changement d'étape en lot (traité en un seul passage, ${MAX_LOT} contacts au plus)</label>` : ''}
@@ -811,11 +891,26 @@
     else if (z === 'c' && B.conditions[+i]) { const x = B.conditions[+i]; if (k === 'champ') { B.conditions[+i] = { champ: v, op: opsDe(v)[0][0], valeur: '' }; } else x[k] = v; }
     else if (z === 'a' && B.actions[+i]) { if (k === 'type') B.actions[+i] = defAct(v); else B.actions[+i][k] = v; }
   }
-  const valeurDe = el => el.type === 'checkbox' ? el.checked : el.dataset.auNum !== undefined ? N(el.value, 0, 365, 0) : el.value;
+  /* Nombre : gardé tel que tapé (vide compris) ; l'enregistrement refuse le vide et annonce un plafond. */
+  const valeurDe = el => el.type === 'checkbox' ? el.checked : el.dataset.auNum !== undefined ? (String(el.value).trim() === '' ? '' : Number(el.value)) : el.value;
+  const maxJours = t => t === 'anniversaire' ? 60 : 365;
+  const maxDelai = a => a.unite === 'heures' ? 720 : 365;
+  const vide = v => v === '' || v == null || (typeof v === 'number' && !Number.isFinite(v));
+  /* Ce que l'enregistrement a ramené dans les bornes, dit en clair. */
+  function bornes(r) {
+    const out = [], d0 = B.declencheur || {};
+    if (DELAIS.includes(r.declencheur.type) && Number(d0.jours) !== r.declencheur.jours)
+      out.push('nombre de jours ramené à ' + r.declencheur.jours + (Number(d0.jours) > r.declencheur.jours ? ' (le plafond)' : ''));
+    r.actions.forEach((a, i) => { const b = B.actions[i]; if (!('delai' in a) || !b || Number(b.delai) === a.delai) return;
+      out.push('délai de l’action ' + (i + 1) + ' ramené à ' + a.delai + (a.unite === 'heures' ? ' h' : ' jours') + (Number(b.delai) > a.delai ? ' (le plafond)' : '')); });
+    return out;
+  }
   function erreurs(r) {
     const e = [];
     if (!S(B.nom, 80)) e.push('Donne un nom à la règle.');
     if (!r) { e.push('Règle illisible.'); return e; }
+    if (DELAIS.includes(B.declencheur.type) && vide(B.declencheur.jours)) e.push('Écris le nombre de jours (0 ou plus).');
+    B.actions.forEach((a, i) => { if ((a.type === 'tache' || a.type === 'message') && vide(a.delai)) e.push('Action ' + (i + 1) + ' : écris le délai (0 ou plus).'); });
     if (!r.actions.length) e.push('Ajoute au moins une action.');
     if (B.actions.length !== r.actions.length) e.push('Une action est incomplète (étape à choisir).');
     r.actions.forEach((a, i) => {
@@ -826,16 +921,17 @@
     });
     if (B.conditions.length !== r.conditions.length) e.push('Une condition est incomplète (étape à choisir).');
     r.conditions.forEach((k, i) => { if (!['cle', 'valeur'].includes(k.champ) && !k.valeur) e.push('Condition ' + (i + 1) + ' : choisis une valeur.'); });
+    if (refsCassees(r)) e.push('Une étape choisie a été supprimée : remplace-la avant d’enregistrer.');
     return e;
   }
   function enregistrer() {
     const r = propre({ ...B, invalide: undefined, id: B.id || nouvelId(), creeLe: B.creeLe || Date.now() });
     const e = erreurs(r);
     if (e.length) { toast(e[0]); return; }
-    const k = D.automatisations.findIndex(x => x.id === r.id);
+    const k = D.automatisations.findIndex(x => x.id === r.id), bo = bornes(r), plus = bo.length ? ' · ' + bo.join(' · ') : '';
     if (k >= 0) D.automatisations[k] = r; else D.automatisations.push(r);
-    journaliser(r, null, 'Réglage', 'ok', k >= 0 ? 'Règle modifiée' : 'Règle créée (désactivée)');
-    sauver(); B = null; Bid = null; location.hash = '#/automatisations'; toast(k >= 0 ? 'Règle enregistrée' : 'Règle créée, désactivée : active-la quand elle est prête');
+    journaliser(r, null, 'Réglage', 'ok', (k >= 0 ? 'Règle modifiée' : 'Règle créée (désactivée)') + plus);
+    sauver(); B = null; Bid = null; location.hash = '#/automatisations'; toast((k >= 0 ? 'Règle enregistrée' : 'Règle créée, désactivée : active-la quand elle est prête') + plus);
   }
 
   /* ---------- fenêtre « Tester sur un contact » ---------- */
@@ -863,7 +959,7 @@
       ${s.active || TEST === 'brouillon' ? '' : '<p class="vide" style="padding:4px 0 0">Cette règle est désactivée : rien ne se passera tant qu’elle n’est pas activée.</p>'}`;
   }
 
-  /* ---------- tâches « Envoyer le message » : bouton qui ouvre la fenêtre Message type ---------- */
+  /* ---------- tâches « Préparer le message » : bouton qui ouvre la fenêtre Message type ---------- */
   function ouvrirMessage(t) {
     const c = contact(t.contact); if (!c) { toast('Contact introuvable'); return; }
     const g = bloque(c); if (g) { toast('Message bloqué : ' + g); return; }
@@ -872,6 +968,8 @@
     if (s && t.message) { const i = (D.modeles || []).findIndex(m => m.titre === t.message);
       if (i >= 0) { s.value = String(i); s.dispatchEvent(new Event('change')); } else toast('Message type « ' + t.message + ' » introuvable : choisis-en un'); }
   }
+  /* Après chaque rendu (une étape a pu être supprimée, un tag retiré) : règles revalidées, clés de tag purgées. */
+  CRM.on('rendu', () => { if (!D || !etat()) return; const a = revalider(), b = purgerTags(); if (a || b) sauver(); });
   CRM.on('rendu', () => {
     if (!D || !Array.isArray(D.taches)) return;
     const m = new Map(D.taches.filter(t => t.message !== undefined && !t.fait).map(t => [t.id, t]));
@@ -899,7 +997,7 @@
       journaliser(null, null, 'Réglage', 'ok', 'Règle supprimée : ' + r.nom); sauver(); toast('Règle supprimée'); route(); }
     else if (ds.auModele) { const m = MODELES.find(x => x.id === ds.auModele); if (!m || regle(m.id)) return; D.automatisations.push(propre({ ...m, creeLe: Date.now() })); sauver(); toast('Modèle ajouté, désactivé'); route(); }
     else if (!B) return;
-    else if (ds.auAjoutCond !== undefined) { B.conditions.push({ champ: 'source', op: 'est', valeur: '' }); route(); }
+    else if (ds.auAjoutCond !== undefined) { if (B.conditions.length >= 10) { toast('10 conditions au plus'); return; } B.conditions.push({ champ: 'source', op: 'est', valeur: '' }); route(); }
     else if (ds.auSupprCond !== undefined) { B.conditions.splice(+ds.auSupprCond, 1); route(); }
     else if (ds.auAjoutAct !== undefined) { if (B.actions.length >= 10) { toast('10 actions au plus'); return; } B.actions.push(defAct('tache')); route(); }
     else if (ds.auSupprAct !== undefined) { B.actions.splice(+ds.auSupprAct, 1); route(); }
@@ -914,6 +1012,8 @@
     if (el.dataset.auActif) {
       const r = regle(el.dataset.auActif); if (!r) return;
       if (el.checked) {
+        /* Une règle « à revoir » ne se rallume pas telle quelle : sans son étape, elle partirait sur n'importe quel changement. */
+        if (r.invalide || refsCassees(r)) { el.checked = false; toast('Règle à revoir (' + (r.invalide || 'étape supprimée') + ') : ouvre-la, corrige-la et enregistre avant de l’activer'); return; }
         const delai = DELAIS.includes(r.declencheur.type), n = delai ? compterDus(r) : 0;
         if (!confirm('Activer « ' + r.nom + ' » ?\n\n' + resume(r) + '\n\n' + (delai ? n + ' contact' + (n > 1 ? 's' : '') + ' concerné' + (n > 1 ? 's' : '') + ' dès maintenant' + (n > MAX_PAR_PASSE ? ' (' + MAX_PAR_PASSE + ' par passage de 10 min)' : '') + '.\n' : 'Elle s’appliquera aux prochains événements.\n') + 'Rien n’est envoyé : la règle crée des tâches et des notes.')) { el.checked = false; return; }
         r.active = true; journaliser(r, null, 'Réglage', 'ok', 'Règle activée');
@@ -927,7 +1027,7 @@
 
   /* Accès pour les tests et la console (lecture et passage des délais ; aucune action d'envoi). */
   window.Automatisations = { scanDelais, simuler: (id, cid) => { const r = regle(id), c = contact(cid); return r && c ? simuler(r, c) : null; }, modeles: MODELES.map(m => m.id), preparer, INTERVALLE };
-  window.CRM.auto = { score, heureLocale, groupesDoublons, fusionner, fusionnerGroupe, demarrerRelances, fermerRelances, relanceFaite, contactesSansRelance, planifierRelancesManquantes };
+  window.CRM.auto = { score, heureLocale, appelable, filtreAppelables: () => seulementAppelables, groupesDoublons, fusionner, fusionnerGroupe, demarrerRelances, fermerRelances, relanceFaite, contactesSansRelance, planifierRelancesManquantes };
   /* Le module peut arriver après le premier affichage : on réaffiche une fois. */
   if (typeof D !== 'undefined' && D && Array.isArray(D.contacts)) route();
 })();

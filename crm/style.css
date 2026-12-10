@@ -65,6 +65,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .filtres{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
 .champ,select.champ{background:var(--carte);border:1px solid var(--trait2);border-radius:10px;padding:9px 12px;min-width:0}
 .champ:focus{outline:none;border-color:var(--marque)}
+.champ[aria-invalid="true"]{border-color:var(--rouge)}
 .kanban{display:flex;gap:12px;overflow-x:auto;padding-bottom:12px;align-items:flex-start;scroll-snap-type:x proximity}
 .col{flex:0 0 264px;background:var(--carte);border:1px solid var(--trait);border-radius:var(--r);display:flex;flex-direction:column;max-height:calc(100vh - 210px);scroll-snap-align:start}
 .col__t{padding:12px 14px;border-bottom:1px solid var(--trait)}
@@ -217,6 +218,8 @@ tr.choisi td{background:var(--marque-trace)}
 .cx__legal{margin:10px 0 0;font-size:12px;line-height:1.5;color:var(--sourd)}
 .cx__legal a{color:var(--sourd);text-decoration:underline;text-underline-offset:3px}
 .cx__legal a:hover{color:var(--blanc)}
+/* Au doigt : 44 px de zone tactile pour « Conditions » et « Confidentialité » (avant : 15 px, nuit v33 n°8, mineur 14) */
+@media (max-width:900px),(pointer:coarse){.cx__legal a{display:inline-flex;align-items:center;min-height:44px;vertical-align:middle}}
 .cx__liens button{color:var(--sourd);font-size:13px;text-decoration:underline;text-underline-offset:3px}
 .cx__liens button:hover{color:var(--blanc)}
 .nav__compte{display:flex;flex-direction:column;gap:3px;padding:10px 12px;margin-top:auto;border-top:1px solid var(--trait);font-size:12px}
@@ -289,8 +292,10 @@ tr.choisi td{background:var(--marque-trace)}
   .champ,select.champ{min-height:44px}
   .mini{display:inline-grid;place-items:center;min-width:44px;min-height:44px;font-size:12px}
   .ligne__actions{opacity:1}
-  .coche{position:relative;width:26px;height:26px}
+  .coche{position:relative;z-index:1;width:26px;height:26px}
   .coche::after{content:"";position:absolute;inset:-10px}
+  /* Glisser au doigt (appui long) : ni menu du lien, ni sélection de texte sur la carte. */
+  .carte{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
   .jour{gap:12px}
   .evt-tache{min-height:32px}
   .evt-tache .coche{width:22px;height:22px}
@@ -658,3 +663,16 @@ input[type=color].champ::-moz-color-swatch{border:0;border-radius:7px}
   /* .ident .ai-q fait 20 px (aide.css:17), soit 18 px de boîte de rembourrage. */
   #vue .ident .ai-q::after{inset:-14px}
 }
+
+/* ---------- Mineurs v35, réglages (10/12/2026) ---------- */
+/* Deux onglets sur le même compte : avis posé par compte.js quand l'autre onglet a enregistré */
+.onglet-avis{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:40;width:max-content;max-width:min(560px,calc(100vw - 24px));display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:12px 16px;border-radius:14px;background:var(--carte);border:1px solid var(--marque);color:var(--blanc);font-size:13px;line-height:1.45;box-shadow:0 8px 30px rgba(0,0,0,.6)}
+.onglet-avis p{margin:0;flex:1 1 240px}
+.onglet-avis b{font-weight:600}
+.onglet-avis__act{display:flex;gap:8px;align-items:center}
+.onglet-avis button{min-height:44px}
+.onglet-avis__x{background:none;border:0;padding:0 8px;color:var(--sourd);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.onglet-avis__x:hover{color:var(--blanc)}
+/* Réglages au téléphone : le nom d'un champ sur mesure prend toute la ligne, son type passe dessous.
+   Avant : « Produit ou prestation » coupé dans 128 px (nuit v33 n°9, m7). !important : la largeur vient d'un style en ligne d'app.js. */
+@media (max-width:600px){[data-rg-champ-nom],[data-rg-champ-options]{flex:1 1 100% !important;min-width:0 !important}}
