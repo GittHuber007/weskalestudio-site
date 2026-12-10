@@ -346,3 +346,22 @@ h3,h4{font-size:12px;letter-spacing:1.1px}
 .hero.side h1{left:auto;right:clamp(24px,5vw,90px);text-align:right;bottom:clamp(40px,16%,150px);padding:0;font-size:clamp(20px,2.4vw,34px);letter-spacing:clamp(4px,.7vw,10px)}
 .hero.side::after{background:rgba(0,0,0,.08)}
 @media (max-width:760px){.hero.side h1{right:16px;bottom:48px;font-size:17px;letter-spacing:3.5px;max-width:120px;line-height:1.6}}
+
+/* ------------------------------------------------------- commande WhatsApp */
+.hd-r a.wa-link{width:auto;height:auto;display:inline-block;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;font-weight:600;border-bottom:1px solid currentColor;padding-bottom:2px}
+a.add{display:block;width:100%;margin-top:12px;padding:11px 0;border:1px solid var(--line);font-size:10.5px;text-transform:uppercase;letter-spacing:1.2px;font-weight:600;text-align:center;transition:background .25s,color .25s,border-color .25s}
+a.add:hover{background:var(--ink);color:#fff;border-color:var(--ink)}
+.how-btn{margin-top:46px}
+.say .how-btn{margin-top:30px}
+.buy .btn+.info{margin-top:18px}
+.gal.g2 figure:nth-child(2){grid-column:span 2;aspect-ratio:4/3}
+.gal.g4{grid-template-columns:repeat(3,minmax(0,1fr))}
+.gal.g4 figure:first-child{grid-column:span 3}
+.ft-tel+br+.ft-tel{margin-top:6px}
+@media (max-width:760px){
+  .hd-r a.wa-link{display:none}
+  .gal.g2 figure:nth-child(2){grid-column:auto;aspect-ratio:1}
+  .gal.g4{grid-template-columns:1fr}
+  .gal.g4 figure:first-child{grid-column:auto}
+  a.add{padding:10px 0;font-size:10px;letter-spacing:.6px}
+}

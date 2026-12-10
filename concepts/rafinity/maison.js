@@ -64,7 +64,9 @@
     var b = $('[data-wa]'); if (!b) return;
     var f = b.closest('form');
     var opts = $$('input[type=radio]:checked', f).map(function (r) {
-      return (LANG === 'en' ? r.getAttribute('data-en') : r.value).toLowerCase();
+      var pre = r.getAttribute(LANG === 'en' ? 'data-pre-en' : 'data-pre-fr') || '';
+      var v = (LANG === 'en' ? r.getAttribute('data-en') : r.value).toLowerCase();
+      return LANG === 'en' && pre ? v + ' ' + pre.trim() : pre + v;
     });
     var obj = b.getAttribute(LANG === 'en' ? 'data-en-obj' : 'data-fr-obj');
     var p = fmtMsg(b.getAttribute('data-price'));
@@ -74,7 +76,7 @@
       ? (order ? 'Hello, I would like to order ' + obj + what + ', at MAD ' + p + '.'
                : 'Hello, I would like to know the availability of ' + obj + what + ', listed at MAD ' + p + '.')
       : (order ? 'Bonjour, je souhaite commander ' + obj + what + ', à ' + p + ' MAD.'
-               : 'Bonjour, je souhaite connaître la disponibilité de ' + obj + what + ', affiché à ' + p + ' MAD.');
+               : 'Bonjour, je souhaite connaître la disponibilité ' + b.getAttribute('data-fr-de') + what + ', au prix de ' + p + ' MAD.');
     b.href = 'https://wa.me/' + b.getAttribute('data-num') + '?text=' + encodeURIComponent(txt);
   }
   function waLinks() {
