@@ -359,3 +359,4 @@ h3,h4{font-size:12px;letter-spacing:1.1px}
 .how .how-btn{margin-top:50px}
 @media (max-width:760px){.hd-r a.wa-link{display:none}.gal-2{grid-template-columns:1fr}}
 .gal-3 figure:first-child{grid-column:span 2}
+.gal-4 figure:first-child{grid-column:auto;aspect-ratio:1}

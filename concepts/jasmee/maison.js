@@ -17,6 +17,10 @@
       if (!el.hasAttribute('data-fr')) el.setAttribute('data-fr', el.innerHTML);
       el.innerHTML = el.getAttribute(lang === 'en' ? 'data-en' : 'data-fr');
     });
+    $$('[data-href-en]').forEach(function (el) {
+      if (!el.hasAttribute('data-href-fr')) el.setAttribute('data-href-fr', el.getAttribute('href'));
+      el.setAttribute('href', el.getAttribute(lang === 'en' ? 'data-href-en' : 'data-href-fr'));
+    });
     $$('[data-en-placeholder]').forEach(function (el) {
       if (!el.hasAttribute('data-fr-placeholder')) el.setAttribute('data-fr-placeholder', el.placeholder || '');
       el.placeholder = el.getAttribute(lang === 'en' ? 'data-en-placeholder' : 'data-fr-placeholder');
