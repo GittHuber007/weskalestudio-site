@@ -26,7 +26,8 @@
 
   const MAX_PAIEMENTS = 200, MAX_URL = 300, MAX_REF = 200;
   const MAX_CTS = 1e12;
-  const FOURNISSEURS = [['stripe', 'Stripe'], ['cmi', 'CMI (Maroc) — non disponible']];
+  const FOURNISSEURS = [['stripe', 'Stripe'], ['cmi', 'CMI (Maroc), non disponible']];
+  const URL_INSCRIPTION = /^https:\/\/connect\.stripe\.com\/[^\s"'<>]{4,600}$/;
   const STATUTS = ['en_attente', 'paye', 'echoue', 'annule', 'a_verifier'];
   const NOM_STATUT = { en_attente: 'En attente', paye: 'Payé', echoue: 'Échoué', annule: 'Annulé', a_verifier: 'À vérifier' };
   const URL_OK = /^https:\/\/[^\s"'<>]{4,300}$/;
@@ -37,6 +38,8 @@
 
   /* État de l'interface seulement : rien de persistant ici. */
   const PE = { enCours: false, dernier: 0, marques: new Set(), dernierCopie: '' };
+  /* Compte Stripe relié (Stripe Connect) : état relu par la fonction Edge, jamais stocké dans D. */
+  const ST = { etat: null, lu: 0, enCours: false };
 
   /* ---------- montants : centimes entiers, jamais de flottant ---------- */
   /* Entier de centimes, ou null. Refuse 0, le négatif, un flottant, une chaîne non numérique. */
@@ -226,6 +229,11 @@
       case 'document_inconnu': return 'Document introuvable en ligne : enregistre-le, puis réessaie.';
       case 'retour_invalide': return 'Renseigne les deux pages de retour (https) dans Réglages.';
       case 'cle_absente': return 'Les clés du prestataire ne sont pas encore posées côté serveur.';
+      case 'stripe_non_relie': return 'Aucun compte Stripe relié : Réglages, Encaissement en ligne, « Relier mon Stripe ».';
+      case 'stripe_non_finalise': return 'Ton inscription Stripe n’est pas terminée : le compte ne peut pas encore encaisser.';
+      case 'stripe_autre_mode': return 'Le compte Stripe relié est d’un autre mode (test ou réel) : relie-le à nouveau.';
+      case 'stripe_compte_perdu': return 'Le compte Stripe relié n’est plus accessible : relie-le à nouveau.';
+      case 'retour_absent': return 'La page de retour Stripe n’est pas encore réglée côté serveur.';
       case 'prestataire_refuse': return 'Le prestataire a refusé : ' + esc(String((d && d.detail) || 'voir son tableau de bord'));
       case 'prestataire_injoignable': return 'Prestataire injoignable : réessaie dans un moment.';
       case 'non_connecte': return 'Session expirée : reconnecte-toi.';
@@ -371,8 +379,10 @@
     const k = conf(), connecte = fnDispo();
     return '<h2>Encaissement en ligne <span class="tag' + (k.actif ? ' tag--lime' : ' pay-tag-off') + '">' + (k.actif ? 'actif' : 'éteint') + '</span></h2>' +
       '<p class="vide pay-intro">Ici, le CRM <b>demande lui-même</b> le lien de paiement au prestataire, au montant exact de la facture, et marque la facture payée quand le prestataire confirme. ' +
-      'Le bloc « Encaissement » plus haut est l’autre façon de faire : tes propres liens, collés à la main, sans prestataire branché — c’est celle qui marche au Maroc, où Stripe n’ouvre pas de compte. Les deux cohabitent : tu peux n’utiliser que l’un des deux.</p>' +
+      'Le bloc « Encaissement » plus haut est l’autre façon de faire : tes propres liens, collés à la main, sans prestataire branché. Les deux cohabitent : tu peux n’utiliser que l’un des deux.</p>' +
+      '<p class="pay-alerte pay-maroc">Stripe n’accepte pas les entreprises établies au Maroc. Si ton entreprise est au Maroc, laisse ce module éteint et utilise le bloc « Encaissement » plus haut.</p>' +
       (connecte ? '' : '<p class="pay-alerte">Service de paiement non branché sur ce compte : ce bloc n’appelle rien et ne crée aucun lien.</p>') +
+      (connecte ? '<div class="pay-stripe" data-pay-stripe>' + htmlStripe() + '</div>' : '') +
       '<div class="pay-grille">' +
       '<label class="pay-champ pay-case"><input type="checkbox" data-pay-actif ' + (k.actif ? 'checked' : '') + '> Activer l’encaissement en ligne</label>' +
       '<label class="pay-champ"><span class="mono">Prestataire</span><select class="champ" data-pay-fournisseur>' +
@@ -387,12 +397,65 @@
       '<button type="button" class="btn btn--lime" data-pay-ok>Enregistrer</button>' +
       (connecte ? '<button type="button" class="btn" data-pay-rafraichir>Relire les paiements</button>' : '') + '</div>';
   }
+  /* ---------- Stripe Connect : le compte Stripe de l'espace ---------- */
+  function htmlStripe() {
+    const e = ST.etat;
+    const titre = '<h3 class="pay-stripe__t">Ton compte Stripe' + (e && e.ok && e.mode === 'test' ? ' <span class="tag">mode test</span>' : '') + '</h3>';
+    if (!e) return titre + '<p class="vide">Lecture de l’état Stripe…</p>';
+    if (!e.ok) return titre + '<p class="pay-alerte">' + esc(messageErreur(e.erreur, e)) + '</p>' +
+      '<div class="actions"><button type="button" class="btn" data-pay-stripe-relire>Relire l’état</button></div>';
+    const note = '<p class="vide pay-note">L’argent des paiements arrive directement sur ton compte Stripe. Stripe prélève ses propres frais ; TopMove ne prend aucune commission et ne touche pas à l’argent.</p>';
+    if (!e.relie) return titre + '<p>Aucun compte Stripe relié.</p>' + note +
+      '<div class="actions"><button type="button" class="btn btn--lime" data-pay-stripe-relier>Relier mon Stripe</button></div>';
+    if (!e.charges) return titre + '<p class="pay-alerte">Inscription Stripe à terminer : le compte ne peut pas encore encaisser.</p>' + note +
+      '<div class="actions"><button type="button" class="btn btn--lime" data-pay-stripe-relier>Terminer l’inscription Stripe</button>' +
+      '<button type="button" class="btn" data-pay-stripe-relire>Relire l’état</button></div>';
+    return titre + '<p><span class="tag tag--lime">relié</span> Les paiements arrivent sur ton compte Stripe.' +
+      (e.virements ? '' : ' Les virements vers ta banque ne sont pas encore activés chez Stripe.') + '</p>' + note +
+      '<div class="actions"><button type="button" class="btn" data-pay-stripe-relire>Relire l’état</button>' +
+      '<button type="button" class="btn" data-pay-stripe-delier>Délier</button></div>';
+  }
+  function majStripe() { const z = $('[data-pay-stripe]'); if (z) z.innerHTML = htmlStripe(); }
+  async function appelStripe(action) {
+    const r = await window.Compte.fonction('crm-paiement/stripe/' + action, {}).catch(() => null);
+    const d = r && r.data && typeof r.data === 'object' ? r.data : null;
+    return d && d.ok === true ? d : { ok: false, erreur: (d && d.erreur) || 'indisponible' };
+  }
+  async function lireStripe(force) {
+    if (!fnDispo() || ST.enCours) return;
+    if (!force && ST.etat && Date.now() - ST.lu < 30000) return;
+    ST.enCours = true;
+    try { ST.etat = await appelStripe('etat'); } finally { ST.enCours = false; ST.lu = Date.now(); }
+    majStripe();
+  }
+  async function relierStripe() {
+    if (!fnDispo() || ST.enCours) return;
+    ST.enCours = true;
+    let d;
+    try { d = await appelStripe('relier'); } finally { ST.enCours = false; }
+    if (!d.ok) { toast(messageErreur(d.erreur, d)); return; }
+    if (d.deja) { ST.etat = d; ST.lu = Date.now(); majStripe(); toast('Ton compte Stripe est déjà prêt'); return; }
+    if (!URL_INSCRIPTION.test(String(d.lien || ''))) { toast('Lien Stripe inattendu : rien n’a été ouvert.'); return; }
+    toast('Ouverture de l’inscription Stripe…');
+    location.assign(d.lien);
+  }
+  async function delierStripe() {
+    if (!fnDispo() || ST.enCours) return;
+    if (!confirm('Délier ton compte Stripe ? Le CRM ne créera plus de lien de paiement. Ton compte reste à toi chez Stripe.')) return;
+    ST.enCours = true;
+    let d;
+    try { d = await appelStripe('delier'); } finally { ST.enCours = false; }
+    if (!d.ok) { toast(messageErreur(d.erreur, d)); return; }
+    ST.etat = d; ST.lu = Date.now(); majStripe(); toast('Compte Stripe délié');
+  }
+
   function injecterReglages() {
     const vue = $('#vue'); if (!vue || $('.pay-reg', vue)) return;
     const html = '<section class="bloc pay-reg" id="encaissement-en-ligne">' + htmlReglages() + '</section>';
     /* Après le bloc « Encaissement » de catalogue.js : les deux se suivent et ne se confondent pas. */
     const apres = $('.cat-enc', vue) || $('.cat-reg', vue) || $('.dv-reg', vue) || $('.grille2', vue);
     if (apres) apres.insertAdjacentHTML('afterend', html); else vue.insertAdjacentHTML('beforeend', html);
+    lireStripe(false);
   }
   function majReglages() {
     const s = $('.pay-reg'); if (!s) return;
@@ -408,6 +471,8 @@
     if (actif && (!ok || !annule)) { toast('Renseigne les deux pages de retour avant d’activer.'); return; }
     const f = lu('[data-pay-fournisseur]') || 'stripe';
     if (f !== 'stripe') { toast('Seul Stripe est disponible pour l’instant.'); return; }
+    /* Activer sans compte Stripe prêt ne servirait à rien : le serveur refuserait chaque lien. */
+    if (actif && !conf().actif && ST.etat && ST.etat.ok && !(ST.etat.relie && ST.etat.charges)) { toast('Relie ton compte Stripe et termine l’inscription avant d’activer.'); return; }
     ecrireConf({ actif, fournisseur: f, retourOk: ok, retourAnnule: annule });
     majReglages();
     toast(actif ? 'Encaissement en ligne activé' : 'Encaissement en ligne éteint');
@@ -418,6 +483,9 @@
     const t = ev.target.closest('button'); if (!t) return;   /* « Ouvrir » est un vrai <a> : rien à intercepter */
     const d = t.dataset || {};
     if (t.hasAttribute('data-pay-ok')) { enregistrerReglages(); return; }
+    if (t.hasAttribute('data-pay-stripe-relier')) { relierStripe(); return; }
+    if (t.hasAttribute('data-pay-stripe-relire')) { lireStripe(true); return; }
+    if (t.hasAttribute('data-pay-stripe-delier')) { delierStripe(); return; }
     if (t.hasAttribute('data-pay-rafraichir')) {
       if (!rpcDispo()) { toast('CRM non connecté : rien à relire.'); return; }
       rafraichir(true).then(r => toast(r && r.ok ? (r.lignes.length + ' paiement(s) relu(s)') : 'Paiements indisponibles pour le moment'));
@@ -470,7 +538,7 @@
   /* Accès pour les tests et d'autres modules (lecture, calcul, et les deux actions). */
   window.PaiementEnLigne = {
     centimes, memeMontant, montantDe, reference, conf, ecrireConf, valider,
-    paiementsDe, paiementDuDoc, creerLien, rafraichir, appliquer, marquerPaye, normPaiement,
+    paiementsDe, paiementDuDoc, creerLien, rafraichir, appliquer, marquerPaye, normPaiement, lireStripe, etatStripe: () => ST.etat,
     dernierCopie: () => PE.dernierCopie
   };
 })();

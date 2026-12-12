@@ -28,6 +28,18 @@
   const LOGO_DEFAUT = 'assets/logo-doc.png';
   const RUBAN = 'assets/ruban-doc.jpg';
   const MAX_LOGO = 400 * 1024;
+  /* Designs du document (devis et factures, même moteur). « classique » = le document d'origine, sans classe
+     ajoutée : un document sans champ design (tous ceux d'avant) reste identique au pixel près.
+     Les autres ne changent que la feuille (.dvd-feuille.dvd-d-<id>, voir devis.css) : même contenu, même pagination. */
+  const DESIGNS = [
+    ['classique', 'Classique (bandeau noir, d’origine)'], ['suisse', 'Suisse minimal (blanc, accent rouge)'], ['editorial', 'Éditorial (grand titre serif)'],
+    ['corporate', 'Corporate (bleu marine)'], ['luxe', 'Luxe (noir et or, centré)'], ['clinique', 'Clinique (blanc et bleu clair)'],
+    ['chantier', 'Bâtiment (jaune et noir)'], ['creatif', 'Créatif (blocs de couleur arrondis)'], ['tech', 'Tech (monochrome, total en avant)'],
+    ['chaleureux', 'Chaleureux (terracotta et sauge)']
+  ];
+  const IDS_DESIGN = DESIGNS.map(x => x[0]);
+  const designValide = v => IDS_DESIGN.includes(v) ? v : 'classique';
+  const designDefaut = () => designValide(D && D.reglages && D.reglages.devisDesign);
   const JOUR_MS = 864e5;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -45,7 +57,7 @@
       paiementPct: p => 'Paiement · ' + p + ' à la commande, le reste à la livraison', paiementLab: 'Vos paiements', aCommande: 'à la commande, à la signature du devis', aLivraison: 'à la livraison',
       cetteFacture: 'Cette facture', reglement: 'Règlement', paiement: 'Paiement', notes: 'Notes', mentions: 'Mentions',
       accord: 'Bon pour accord : merci de nous renvoyer ce devis signé', date: 'Date', nom: 'Nom', signature: 'Signature', page: (i, n) => 'Page ' + i + ' sur ' + n,
-      acompteLigne: 'Acompte à la commande', soldeLigne: 'Solde à la livraison', surDevis: (n, p) => 'Devis n° ' + n + (p ? ', ' + p : ''), aSaisir: 'Prestation à saisir',
+      acompteLigne: 'Acompte à la commande', soldeLigne: 'Solde à la livraison', surDevis: (n, p) => 'Devis n° ' + n + (p ? ', ' + p : ''), aSaisir: 'Prestation à saisir', prixASaisir: 'Prix à saisir',
       payee: d => 'Payée' + (d ? ' le ' + d : ''),
       devises: { USD: 'dollars américains', EUR: 'euros', MAD: 'dirhams', AED: 'dirhams des Émirats', GBP: 'livres sterling' }
     },
@@ -60,7 +72,7 @@
       paiementPct: p => 'Payment · ' + p + ' on order, the rest on delivery', paiementLab: 'Your payments', aCommande: 'on order, when this quote is signed', aLivraison: 'on delivery',
       cetteFacture: 'This invoice', reglement: 'Payment method', paiement: 'Payment', notes: 'Notes', mentions: 'Legal notice',
       accord: 'Accepted: please send this quote back to us, signed', date: 'Date', nom: 'Name', signature: 'Signature', page: (i, n) => 'Page ' + i + ' of ' + n,
-      acompteLigne: 'Deposit on order', soldeLigne: 'Balance on delivery', surDevis: (n, p) => 'Quote No. ' + n + (p ? ', ' + p : ''), aSaisir: 'Item to enter',
+      acompteLigne: 'Deposit on order', soldeLigne: 'Balance on delivery', surDevis: (n, p) => 'Quote No. ' + n + (p ? ', ' + p : ''), aSaisir: 'Item to enter', prixASaisir: 'Price to enter',
       payee: d => 'Paid' + (d ? ' on ' + d : ''),
       devises: { USD: 'US dollars', EUR: 'euros', MAD: 'Moroccan dirhams', AED: 'UAE dirhams', GBP: 'pounds sterling' }
     }
@@ -232,6 +244,7 @@
     o.client = d.client && typeof d.client === 'object' ? { titre: texte(d.client.titre, 200), details: texte(d.client.details, 800) } : { titre: '', details: '' };
     ['objet', 'paiement', 'conditions', 'notes', 'devisId', 'devisNumero', 'envoyeLe', 'payeLe', 'accepteLe', 'refuseLe'].forEach(k => { o[k] = texte(d[k]); });
     o.emetteur = normEmetteur(d.emetteur && typeof d.emetteur === 'object' ? d.emetteur : {});
+    if (designValide(d.design) !== 'classique') o.design = d.design; else delete o.design;
     o.total = calculer(o).total;
     return o;
   }
@@ -311,7 +324,7 @@
          l'ancien montant). Un acompte saisi à la main est gardé, avec un avertissement si le total change. */
       acompteAuto: d.type === 'devis' && d.acompte > 0 && d.acompte === mulDiv(calculer(d).total, pctDefaut(), 100), total0: d.type === 'devis' ? calculer(d).total : null,
       devisId: d.devisId || '', devisNumero: d.devisNumero || '', part: d.part, paiement: d.paiement, conditions: d.conditions, notes: d.notes,
-      tvaFixe: d.tvaFixe || null, payeLe: d.payeLe || ''
+      tvaFixe: d.tvaFixe || null, payeLe: d.payeLe || '', design: designValide(d.design)
     };
   }
   function langueDefaut(c) {
@@ -337,7 +350,8 @@
       remiseMode: 'pct', remise: '', tva: '0',
       acompte: '', acompteAuto: true,   /* l'acompte suit le total du nouveau document, pas celui du precedent */ validite: String(Number(p.devisValidite) > 0 ? Number(p.devisValidite) : 30),
       echeance: plusJours(aujourdhui(), 15), devisId: '', devisNumero: '', part: 'total', tvaFixe: null,
-      paiement: langue === 'en' ? e.paiementEn : e.paiement, conditions: type === 'devis' ? (langue === 'en' ? e.conditionsEn : e.conditions) : '', notes: ''
+      paiement: langue === 'en' ? e.paiementEn : e.paiement, conditions: type === 'devis' ? (langue === 'en' ? e.conditionsEn : e.conditions) : '', notes: '',
+      design: designDefaut()
     };
   }
   /* Facture préparée depuis un devis : total, acompte ou solde. */
@@ -382,7 +396,10 @@
   function compiler(F) {
     const err = [];
     const num = (v, champ, max) => { const n = lire(v); if (!Number.isFinite(n)) { err.push(champ); return 0; } if (max != null && n > max) { err.push(champ); return max; } return n; };
-    const lignes = F.lignes.map((l, i) => ({ libelle: String(l.libelle || '').trim(), detail: String(l.detail || '').trim(), qte: num(l.qte, 'l' + i + 'qte', 1e9), pu: num(l.pu, 'l' + i + 'pu') }));
+    /* puVide : ligne nommée dont le prix n'a pas été saisi. Le document montre « Prix à saisir », jamais 0 ;
+       enregistrer() refuse un tel document (donc ce drapeau n'est jamais stocké). */
+    const lignes = F.lignes.map((l, i) => ({ libelle: String(l.libelle || '').trim(), detail: String(l.detail || '').trim(), qte: num(l.qte, 'l' + i + 'qte', 1e9), pu: num(l.pu, 'l' + i + 'pu'),
+      ...(String(l.libelle || '').trim() && !String(l.pu == null ? '' : l.pu).trim() ? { puVide: true } : {}) }));
     const d = {
       id: F.id, numero: F.numero, type: F.type, statut: F.statut, date: ISO.test(F.date) ? F.date : aujourdhui(), langue: F.langue === 'en' ? 'en' : 'fr', devise: /^[A-Z]{3}$/.test(F.devise || '') ? F.devise : 'USD',
       client: { titre: String(F.clientTitre || '').trim(), details: String(F.clientDetails || '').trim() }, objet: String(F.objet || '').trim(),
@@ -391,6 +408,7 @@
       echeance: F.type === 'facture' && ISO.test(F.echeance) ? F.echeance : '', part: PARTS.includes(F.part) ? F.part : 'total',
       devisId: F.devisId || '', devisNumero: F.devisNumero || '', paiement: String(F.paiement || '').trim(), conditions: F.type === 'devis' ? String(F.conditions || '').trim() : '', notes: String(F.notes || '').trim()
     };
+    if (designValide(F.design) !== 'classique') d.design = F.design;
     if (F.type === 'facture' && F.devisId && F.part !== 'total' && F.tvaFixe && typeof F.tvaFixe === 'object') d.tvaFixe = { ...F.tvaFixe };
     d.statut = STATUTS.includes(d.statut) ? d.statut : 'brouillon'; d.payeLe = d.type === 'facture' && d.statut === 'paye' && ISO.test(F.payeLe || '') ? F.payeLe : '';
     let ligneTrop = false, remiseTrop = false;
@@ -439,7 +457,8 @@
     const entete = '<thead><tr><th class="dvd-lab">' + esc(t.prestation) + '</th>' + (avecDetail ? '<th class="dvd-lab">' + esc(t.detail) + '</th>' : '') +
       '<th class="dvd-lab dvd-c">' + esc(t.qte) + '</th><th class="dvd-lab dvd-c">' + esc(ht ? t.puHT : t.pu) + '</th><th class="dvd-lab">' + esc(ht ? t.montantHT : t.montant) + '</th></tr></thead>';
     const lignes = d.lignes.length ? d.lignes.map((l, i) => '<tr><td>' + (l.libelle ? esc(l.libelle) : '<span class="dvd-vide">' + esc(t.aSaisir) + '</span>') + '</td>' + (avecDetail ? '<td class="dvd-s">' + lignesTexte(l.detail) + '</td>' : '') +
-      '<td class="dvd-c">' + esc(nombre(l.qte, L, 'auto')) + '</td><td class="dvd-c">' + esc(argent(l.pu, dev, L)) + '</td><td>' + esc(argent(k.montants[i], dev, L)) + '</td></tr>')
+      '<td class="dvd-c">' + esc(nombre(l.qte, L, 'auto')) + '</td>' + (l.puVide ? '<td class="dvd-c"><span class="dvd-vide">' + esc(t.prixASaisir) + '</span></td><td><span class="dvd-vide">…</span></td></tr>'
+        : '<td class="dvd-c">' + esc(argent(l.pu, dev, L)) + '</td><td>' + esc(argent(k.montants[i], dev, L)) + '</td></tr>'))
       : ['<tr><td><span class="dvd-vide">' + esc(t.aSaisir) + '</span></td>' + (avecDetail ? '<td></td>' : '') + '<td class="dvd-c"></td><td class="dvd-c"></td><td></td></tr>'];
     B.push({ table: entete, lignes });
 
@@ -531,7 +550,8 @@
     cible.textContent = '';
     const pages = [];
     const nouvelle = () => {
-      const cadre = frag('<div class="dv-cadre"><article class="dvd-feuille">' + tete(d, t, !pages.length) + '<div class="dvd-corps"></div>' + pied(d) + '</article></div>');
+      const ds = designValide(d.design);
+      const cadre = frag('<div class="dv-cadre"><article class="dvd-feuille' + (ds === 'classique' ? '' : ' dvd-d-' + ds) + '">' + tete(d, t, !pages.length) + '<div class="dvd-corps"></div>' + pied(d) + '</article></div>');
       /* Place du « Page i sur n » réservée PENDANT la mise en pages : posé après coup dans un pied vide
          (émetteur sans nom ni site), il rehaussait le pied et la page débordait de 2 à 3 px. */
       cadre.querySelector('.dvd-num').textContent = t.page(88, 88);
@@ -577,13 +597,25 @@
   /* Lignes types proposées : celles du modèle choisi, dans la langue du document. */
   const lignesTypes = F => { const m = F.modele && (Array.isArray(window.MODELES_DEVIS) ? window.MODELES_DEVIS : []).find(y => y.id === F.modele); const t = m && (m[F.langue] || m.fr); return t ? t.lignes.map(l => l[0]) : []; };
 
+  /* Repère de prix d'une ligne de modèle : un EXEMPLE grisé dans le champ (placeholder), jamais une valeur.
+     Il n'existe que dans le formulaire (F.lignes[i].repere) : compiler() ne le lit pas, rien n'est enregistré.
+     Repères écrits en euros dans modeles-devis.js, convertis en ordre de grandeur arrondi pour les autres devises
+     (taux ronds, volontairement approximatifs : c'est un exemple, pas un tarif). Devise inconnue : aucun repère. */
+  const FACTEUR_REPERE = { EUR: 1, USD: 1, GBP: 1, CHF: 1, CAD: 1.5, MAD: 10, AED: 4, SAR: 4, QAR: 4, TND: 3, DZD: 150, XOF: 650 };
+  function arrondiRepere(v) { if (!(v > 0)) return 0; const p = Math.pow(10, Math.max(0, Math.floor(Math.log10(v)) - 1)); return Math.round(v / p) * p; }
+  function texteRepere(eur, devise) {
+    const f = FACTEUR_REPERE[devise]; if (!f || !(eur > 0)) return '';
+    const en = !!(window.WKI18N && WKI18N.langue === 'en');
+    return (en ? 'e.g. ' : 'ex. ') + argent(arrondiRepere(eur * f) * 100, devise, en ? 'en' : 'fr', 'auto');
+  }
+  const repereDe = (m, i) => { const r = m && Array.isArray(m.reperes) ? Number(m.reperes[i]) : 0; return r > 0 ? r : 0; };
   /* Modèles de devis par métier (modeles-devis.js) : description, lignes, validité et conditions, prix vides. */
   const MODELES = () => (Array.isArray(window.MODELES_DEVIS) ? window.MODELES_DEVIS : []);
   const texteModele = (m, l) => (m && (m[l] || m.fr)) || null;
   function appliquerModele(F, m) {
     const t = texteModele(m, F.langue); if (!t) return;
     F.modele = m.id; F.objet = t.objet || '';
-    F.lignes = t.lignes.map(([libelle, detail, qte]) => ({ libelle, detail: detail || '', qte: qte || '1', pu: '' }));
+    F.lignes = t.lignes.map(([libelle, detail, qte], i) => ({ libelle, detail: detail || '', qte: qte || '1', pu: '', repere: repereDe(m, i) }));
     if (t.conditions) F.conditions = t.conditions;
     if (Number(m.validite) > 0) F.validite = String(m.validite);
   }
@@ -605,6 +637,7 @@
         champ('Date', inp('date', F.date, 'type="date"')) +
         champ('Langue du document', sel('langue', [['fr', 'Français'], ['en', 'English']], F.langue)) +
         champ('Devise', sel('devise', [...new Set([...devises(), F.devise])].map(x => [x, x]), F.devise)) +
+        champ('Design du document', sel('design', DESIGNS, designValide(F.design)), 'dv-champ--large') +
         (devis ? champ('Validité (jours)', inp('validite', F.validite, 'type="number" min="1" max="365" inputmode="numeric"'))
                : champ('Échéance', inp('echeance', F.echeance, 'type="date"'))) +
         (devis ? '' : champ('Devis lié', sel('devisId', [['', 'Aucun'], ...devisDuContact.map(d => [d.id, 'n° ' + d.numero + ' · ' + argent(calculer(d).total, d.devise, 'fr')])], F.devisId))) +
@@ -638,7 +671,7 @@
       '<input class="champ dv-l-lib" data-l="libelle" value="' + esc(l.libelle) + '" placeholder="Prestation" aria-label="Prestation, ligne ' + (i + 1) + '" maxlength="300">' +
       '<input class="champ dv-l-det" data-l="detail" value="' + esc(l.detail) + '" placeholder="Détail (facultatif)" aria-label="Détail, ligne ' + (i + 1) + '" maxlength="600">' +
       '<label class="dv-l-q"><span class="mono">Qté</span><input class="champ" data-l="qte" value="' + esc(l.qte) + '" inputmode="decimal"></label>' +
-      '<label class="dv-l-pu"><span class="mono">Prix unitaire</span><input class="champ" data-l="pu" value="' + esc(l.pu) + '" inputmode="decimal" placeholder="0"></label>' +
+      '<label class="dv-l-pu"><span class="mono">Prix unitaire</span><input class="champ" data-l="pu" value="' + esc(l.pu) + '" inputmode="decimal" placeholder="' + esc(texteRepere(l.repere, F.devise) || '0') + '"' + (l.repere ? ' translate="no"' : '') + '></label>' +
       '<p class="dv-l-mt" data-l-mt></p>' +
       '<span class="dv-l-ordre"><button type="button" class="mini" data-dv-monter="' + i + '" aria-label="Monter la ligne ' + (i + 1) + '" title="Monter"' + (i ? '' : ' disabled') + '>↑</button>' +
       '<button type="button" class="mini" data-dv-descendre="' + i + '" aria-label="Descendre la ligne ' + (i + 1) + '" title="Descendre"' + (i < F.lignes.length - 1 ? '' : ' disabled') + '>↓</button></span>' +
@@ -710,7 +743,7 @@
         if (rempli && !confirm('Remplacer la description, les lignes et les conditions par celles du modèle « ' + m.nom + ' » ?')) { x.value = F.modele || ''; return; }
         appliquerModele(F, m); reForm(c); sali(); apercu(); return;
       }
-      if (x.matches('[data-dv-type]')) { if (x.value) { const m = MODELES().find(y => y.id === F.modele), t = texteModele(m, F.langue), l0 = t && t.lignes.find(l => l[0] === x.value); F.lignes.push({ libelle: x.value, detail: l0 ? l0[1] || '' : '', qte: l0 ? l0[2] || '1' : '1', pu: '' }); x.value = ''; reLignes(); sali(); apercu(); focusDerniere(); } return; }
+      if (x.matches('[data-dv-type]')) { if (x.value) { const m = MODELES().find(y => y.id === F.modele), t = texteModele(m, F.langue), l0 = t && t.lignes.find(l => l[0] === x.value); F.lignes.push({ libelle: x.value, detail: l0 ? l0[1] || '' : '', qte: l0 ? l0[2] || '1' : '1', pu: '', repere: l0 ? repereDe(m, t.lignes.indexOf(l0)) : 0 }); x.value = ''; reLignes(); sali(); apercu(); focusDerniere(); } return; }
       const f = x.dataset.f; if (!f) return;
       if (f === 'langue') {
         const e = emetteur(), avant = F.langue; F.langue = x.value === 'en' ? 'en' : 'fr';
@@ -811,6 +844,8 @@
         if (!F.acompteAuto && d.acompte > 0 && F.total0 != null && k.total !== F.total0 && k.total > 0 && d.acompte <= k.total)
           avis.push('Le total a changé : l’acompte reste à ' + argent(d.acompte, d.devise, 'fr') + ' (' + pct(Math.round(d.acompte * 10000 / k.total), 'fr') + ' du total). « ' + pctDefaut() + ' % » le recalcule.');
       }
+      const nVides = d.lignes.filter(l => l.puVide).length;
+      if (nVides && !DV.lecture) avis.push(nVides > 1 ? nVides + ' lignes n’ont pas encore de prix : le total est incomplet.' : 'Une ligne n’a pas encore de prix : le total est incomplet.');
       if (d.type === 'facture' && !DV.lecture && F.devisId && dejaFacture(contact(DV.contactId), F.devisId, F.part, F.id))
         avis.push('Attention : ce devis a déjà une facture pour ' + (F.part === 'acompte' ? 'l’acompte' : F.part === 'solde' ? 'le solde' : 'tout ou partie du montant') + '. Vérifie avant d’en faire une deuxième.');
       if (r) r.innerHTML = '<span>Total <b>' + esc(argent(k.total, d.devise, 'fr')) + '</b></span><span class="mono">' + n + ' page' + (n > 1 ? 's' : '') + ' A4</span>' +
@@ -847,6 +882,12 @@
     const c = contact(DV.contactId); if (!c) { toast('Contact introuvable'); return false; }
     borneValidite(false);
     const { d, err, ligneTrop, remiseTrop } = compiler(DV.F);
+    /* Un prix vide ne part jamais comme un montant (0 ou repère) : il faut le saisir, 0 compris pour une ligne offerte. */
+    const iVide = d.lignes.findIndex(l => l.puVide);
+    if (iVide >= 0) {
+      const x = $('.dv-ligne[data-i="' + iVide + '"] [data-l="pu"]'); if (x) { x.setAttribute('aria-invalid', 'true'); x.focus(); }
+      toast('Indique le prix de la ligne « ' + d.lignes[iVide].libelle + ' » (0 si elle est offerte)'); return false;
+    }
     d.lignes = d.lignes.filter(l => l.libelle || l.pu);
     if (contientEin({ d, e: emetteur() })) { toast('Sécurité : un numéro EIN apparaît dans le document. Enregistrement bloqué.'); return false; }
     if (remiseTrop) { toast('La remise dépasse le sous-total : corrige-la'); apercu(); return false; }
@@ -944,6 +985,7 @@
     }
     const F = nouveauForm(c, 'facture');
     remplirDepuisDevis(F, dv, part);
+    F.design = designValide(dv.design);   /* la facture d'un devis garde son design */
     ouvrir(c, F, false); DV.sale = true; majEtat();
   }
   function changerStatut(c, d, statut) {
@@ -1130,6 +1172,7 @@
     const html = '<section class="bloc dv-reg" id="devis-factures"><h2>Devis et factures : ton entreprise</h2>' +
       (e.nom ? '' : '<p class="dv-alerte">Renseigne ton entreprise ici : ces informations apparaissent sur chaque devis et chaque facture.</p>') +
       '<p class="vide dv-reg__intro">Elles s’impriment en haut, dans le bloc « De » et en bas de chaque document.' + (defaut && e.nom ? ' Valeurs d’exemple d’une agence fictive : remplace-les par les tiennes avant ton premier devis.' : '') + '</p>' +
+      champ('Design par défaut des nouveaux devis et factures (chaque document peut en changer)', '<select class="champ" data-e-design>' + DESIGNS.map(([k, l]) => '<option value="' + k + '"' + (k === designDefaut() ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select>', 'dv-reg__design') +
       '<div class="dv-reg__grille">' +
         ch('nom', 'Nom commercial', 'input', 'maxlength="120"') + ch('societe', 'Raison sociale (facultatif)', 'input', 'maxlength="160"') +
         ch('adresse', 'Adresse', 'zone', 'rows="3" maxlength="400"') +
@@ -1150,6 +1193,13 @@
     let logo = e.logo;
     const montrer = () => { $('[data-e-logo]', s).innerHTML = logoSrc(logo) ? '<img src="' + esc(logo) + '" alt="Logo choisi">' : '<i>Aucun logo</i>'; };
     $('[data-e-retirer]', s).addEventListener('click', () => { logo = ''; montrer(); });
+    /* Design par défaut : enregistré tout de suite, sans toucher aux documents déjà faits. */
+    $('[data-e-design]', s).addEventListener('change', ev => {
+      if (!D.reglages || typeof D.reglages !== 'object') D.reglages = {};
+      const v = designValide(ev.target.value);
+      if (v === 'classique') delete D.reglages.devisDesign; else D.reglages.devisDesign = v;
+      sauver(); toast('Design par défaut enregistré : ' + DESIGNS.find(x => x[0] === v)[1]);
+    });
     $('[data-e-fichier]', s).addEventListener('change', ev => {
       const f = ev.target.files && ev.target.files[0]; if (!f) return;
       if (!/^image\/(png|jpeg|webp)$/.test(f.type) || f.size > 8 * 1024 * 1024) { toast('Image PNG, JPEG ou WebP de moins de 8 Mo'); return; }

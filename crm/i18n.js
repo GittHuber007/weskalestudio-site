@@ -66,6 +66,26 @@
   }
   I.poserSelecteurs = poserSelecteurs;
 
+  /* Textes par défaut livrés en deux langues (messages types, réponses rapides, modèles de contrat…).
+     I.defaut(valeur, { fr, en }) ou I.defaut(valeur, [{ fr, en }, …]) :
+     - valeur vide, ou identique au texte livré en français OU en anglais (même texte, aux espaces de fin
+       de ligne, retours chariot et apostrophes près) → le texte livré dans la langue de l'interface ;
+     - tout autre texte (retouché et enregistré par l'utilisateur) → rendu tel quel, jamais changé.
+     I.defaut(valeur, paires, false) : une valeur vide reste vide. */
+  function normDefaut(s) { return String(s == null ? '' : s).replace(/\r\n?/g, '\n').replace(/[  ]/g, ' ').replace(/[‘’]/g, "'").replace(/[ \t]+\n/g, '\n').trim(); }
+  I.estDefaut = function (valeur, paires) {
+    var n = normDefaut(valeur), l = Array.isArray(paires) ? paires : [paires];
+    if (!n) return null;
+    for (var i = 0; i < l.length; i++) { var p = l[i]; if (p && (n === normDefaut(p.fr) || n === normDefaut(p.en))) return p; }
+    return null;
+  };
+  I.defaut = function (valeur, paires, videDefaut) {
+    var l = Array.isArray(paires) ? paires : [paires];
+    if (!normDefaut(valeur)) return videDefaut === false || !l[0] ? valeur : l[0][I.langue] || l[0].fr;
+    var p = I.estDefaut(valeur, l);
+    return p ? (p[I.langue] || p.fr) : valeur;
+  };
+
   if (!EN) {
     /* FR : seulement le sélecteur. Un observateur léger : une vérification par lot de mutations. */
     var prevu = false;

@@ -37,3 +37,7 @@
   .pay-grille { grid-template-columns: minmax(0, 1fr); }
   .pay-actions { margin-left: 0; width: 100%; }
 }
+/* Compte Stripe relié (Stripe Connect) */
+.pay-stripe { margin: 14px 0; padding: 12px 14px; border: 1px solid var(--trait2); border-radius: var(--r); }
+.pay-stripe__t { margin: 0 0 6px; font-size: 13px; }
+.pay-stripe .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }

@@ -163,6 +163,16 @@ const apresSigne = c => c.etape !== 'perdu' && rangC(c, c.etape) >= rangC(c, 'si
 const apresLivre = c => c.etape !== 'perdu' && rangC(c, c.etape) >= rangC(c, 'livre');
 /* Nom d'étape en texte brut (journal, messages, CSV) : l'échappement HTML se fait à l'affichage seulement. */
 const nomEtapeBrut = (k, pid) => { const e = etapesDe((typeof D !== 'undefined' && D && D.reglages) || {}, pid).toutes.find(x => x[0] === k); return e ? e[1] : String(k || ''); };
+/* Champ de saisie d'un nom d'étape (Réglages) : un champ n'est jamais traduit par i18n.js, il montrait donc
+   « Devis envoyé » dans une interface en anglais. En anglais, un nom identique à un nom livré (modèle de base ou
+   modèle de métier) s'affiche traduit, comme WKI18N.defaut ; un nom retouché par l'utilisateur reste tel quel.
+   Affichage seulement : les réglages enregistrés ne changent pas. */
+let NOMS_ETAPES_LIVRES = null;
+function nomEtapeAffiche(n) {
+  if (!(window.WKI18N && WKI18N.langue === 'en' && WKI18N.exact)) return n;
+  if (!NOMS_ETAPES_LIVRES) { NOMS_ETAPES_LIVRES = new Set(ETAPES_BASE.map(x => x[1])); Object.values(MODELES_METIER).forEach(m => Object.values(m.noms || {}).forEach(v => NOMS_ETAPES_LIVRES.add(v))); }
+  return NOMS_ETAPES_LIVRES.has(n) ? WKI18N.exact(n) : n;
+}
 /* Les étapes affichées d'un pipeline : une étape masquée reste visible si ce pipeline s'en sert encore. */
 function etapesVisibles(pid) {
   const r = (typeof D !== 'undefined' && D && D.reglages) || {}, { toutes, cach } = etapesDe(r, pid);
@@ -476,7 +486,10 @@ function changerEtape(c, etape, silencieux, sansSauver, enLot) {
   return annuler;
 }
 function toastAction(m, label, fn) {
-  const t = $('#toast'); t.innerHTML = esc(m) + ' <button class="toast__btn">' + esc(label) + '</button>'; t.hidden = false;
+  /* Le bouton « Annuler » d'un toast défait l'action qui vient d'être faite : en anglais c'est « Undo ».
+     Le dictionnaire garde « Annuler » → « Cancel » pour les boutons des fenêtres. */
+  const lib = label === 'Annuler' && window.WKI18N && WKI18N.langue === 'en' ? 'Undo' : label;
+  const t = $('#toast'); t.innerHTML = esc(m) + ' <button class="toast__btn"' + (lib !== label ? ' translate="no"' : '') + '>' + esc(lib) + '</button>'; t.hidden = false;
   t.querySelector('button').onclick = () => { t.hidden = true; fn(); };
   clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 6000);
 }
@@ -1547,12 +1560,14 @@ function remplirModele(texte, c) {
   const longue = (t, en) => t ? new Date(t).toLocaleDateString(en ? 'en-GB' : 'fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
   const v = { prenom: personne.split(' ')[0], nom: personne, entreprise: c.entreprise || '', ville: c.villeCourte || c.ville || '', pays: paysDe(c), lien_maquette: p.lienMaquette || '', numero_devis: p.devisNum || '', montant: fmtMontant(c.valeur, c.devise),
     point: c.pointCle || '', expire_le: longue(p.devisEnvoi && finDevis(p)), expire_le_en: longue(p.devisEnvoi && finDevis(p), true), mise_en_ligne: longue(p.miseEnLigne && enMs(p.miseEnLigne)),
-    lien_avis: (D.reglages && D.reglages.lienAvis) || '', etape: ((etapesDe(D.reglages || {}).toutes || []).find(e => e[0] === c.etape) || [c.etape, ''])[1], creneau_matin: '', creneau_apres_midi: '', prochaine_etape: '', date_suite: '' };
+    lien_avis: (D.reglages && D.reglages.lienAvis) || '', etape: (x => window.WKI18N && WKI18N.exact ? WKI18N.exact(x) : x)(((etapesDe(D.reglages || {}).toutes || []).find(e => e[0] === c.etape) || [c.etape, ''])[1]), creneau_matin: '', creneau_apres_midi: '', prochaine_etape: '', date_suite: '' };
   /* {prénom}, { entreprise }, {Lien maquette} : accents, majuscules, espaces autour ou dedans ne comptent pas.
      Une accolade qui n'est pas une variable connue (texte libre avec espaces) reste telle quelle. */
   return String(texte).replace(/\{\s*([^{}\n]{1,40}?)\s*\}/g, (m, brut) => { const k = sansAccents(brut).replace(/[\s-]+/g, '_');
-    if (!Object.prototype.hasOwnProperty.call(v, k)) return /^\w+$/.test(brut) ? '[à compléter : ' + brut + ']' : m;
-    return String(v[k]).trim() ? v[k] : '[à compléter : ' + k + ']'; });
+    /* Marqueur dans la langue de l'interface : « [à compléter : x] » ou « [to fill in: x] ». Les deux bloquent l'envoi. */
+    const trou = x => (window.WKI18N && WKI18N.langue === 'en' ? '[to fill in: ' : '[à compléter : ') + x + ']';
+    if (!Object.prototype.hasOwnProperty.call(v, k)) return /^\w+$/.test(brut) ? trou(brut) : m;
+    return String(v[k]).trim() ? v[k] : trou(k); });
 }
 function modaleMessage(id) {
   const c = contact(id), ms = D.modeles || [];
@@ -1661,7 +1676,7 @@ function blocPersonnalisation() {
     <div class="saisie" style="flex-direction:row;flex-wrap:wrap;margin-top:8px"><input class="champ" style="flex:1;min-width:160px" placeholder="Nouveau pipeline (ex. Recrutement)" data-pl-nouveau><button class="btn btn--petit btn--lime" data-pl-ajout ${pipelinesEnr(r).length >= MAX_PIPELINES - 1 ? 'disabled' : ''}>Ajouter</button></div>
     <p class="mono" style="margin:14px 0 6px">Étapes ${plusieursPipelines() ? 'de « ' + esc(nomPipeline(pipelineActif())) + ' »' : 'du pipeline'} (renomme, masque, ajoute)${plusieursPipelines() ? ' — choisis le pipeline à régler :' : ''}</p>
     ${plusieursPipelines() ? `<div class="filtres" style="margin-bottom:8px"><select class="champ" data-pl-actif aria-label="Pipeline à régler">${listePipelines(r).map(([i, nm]) => `<option value="${esc(i)}" ${pipelineActif() === i ? 'selected' : ''}>${esc(nm)}</option>`).join('')}</select></div>` : ''}
-    <div class="liste">${toutes.map(([k, n], i) => `<div class="ligne"><div class="ligne__t" style="flex:1"><input class="champ" data-rg-etape="${esc(k)}" value="${esc(n)}" aria-label="Nom de l'étape"></div>${flechesEtape(toutes, i)}${k === 'perdu' ? '<small class="mono">toujours visible</small>' : k.startsWith('p-') ? `<button class="mini" data-rg-suppr-etape="${esc(k)}" aria-label="Supprimer l'étape">×</button>` : `<label class="mono" style="white-space:nowrap"><input type="checkbox" data-rg-cacher="${esc(k)}" ${cach.has(k) ? 'checked' : ''}> masquer</label>${cach.has(k) && occupees.has(k) ? '<small class="mono" style="white-space:nowrap">encore affichée : des contacts y sont</small>' : ''}`}</div>`).join('')}</div>
+    <div class="liste">${toutes.map(([k, n], i) => `<div class="ligne"><div class="ligne__t" style="flex:1"><input class="champ" data-rg-etape="${esc(k)}" value="${esc(nomEtapeAffiche(n))}" aria-label="Nom de l'étape"></div>${flechesEtape(toutes, i)}${k === 'perdu' ? '<small class="mono">toujours visible</small>' : k.startsWith('p-') ? `<button class="mini" data-rg-suppr-etape="${esc(k)}" aria-label="Supprimer l'étape">×</button>` : `<label class="mono" style="white-space:nowrap"><input type="checkbox" data-rg-cacher="${esc(k)}" ${cach.has(k) ? 'checked' : ''}> masquer</label>${cach.has(k) && occupees.has(k) ? '<small class="mono" style="white-space:nowrap">encore affichée : des contacts y sont</small>' : ''}`}</div>`).join('')}</div>
     <div class="saisie" style="flex-direction:row;flex-wrap:wrap;margin-top:8px"><input class="champ" style="flex:1;min-width:160px" placeholder="Nouvelle étape" data-rg-nouvelle><select class="champ" data-rg-apres>${toutes.filter(([k]) => k !== 'perdu').map(([k, n]) => `<option value="${esc(k)}">après « ${esc(n)} »</option>`).join('')}</select><button class="btn btn--petit btn--lime" data-rg-ajout-etape ${perso.length >= 10 ? 'disabled' : ''}>Ajouter</button></div>
     <p class="mono" style="margin:14px 0 6px">Champs de la fiche (ajoute ce que ton métier demande : taille de doigt, mutuelle, budget maximum…)</p>
     <div class="liste">${(r.champs || []).map(f => `<div class="ligne"><div class="ligne__t" style="flex:1;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
@@ -1684,12 +1699,16 @@ vReglages.apres = () => {
   const etp = r => confEtapesEcrire(r);
   document.querySelectorAll('[data-rg-etape]').forEach(el => el.addEventListener('change', () => { const k = el.dataset.rgEtape, v = el.value.trim(), { toutes } = etapesDe(D.reglages || {}), ici = toutes.find(x => x[0] === k), base = ETAPES_BASE.find(x => x[0] === k);
     /* Nom vidé : une étape ajoutée garde le sien (on le dit), une étape d'origine reprend son nom d'origine. Nom déjà pris : refusé. */
-    if (!v && k.startsWith('p-')) { el.value = ici ? ici[1] : ''; toast('Une étape a besoin d’un nom : rien n’a changé'); return; }
-    const nomFinal = v || (base ? base[1] : '');
-    if (toutes.some(x => x[0] !== k && sansAccents(x[1]) === sansAccents(nomFinal))) { el.value = ici ? ici[1] : ''; toast('« ' + nomFinal + ' » est déjà le nom d’une autre étape : choisis-en un autre'); return; }
-    if (ici && ici[1] === nomFinal) { el.value = nomFinal; return; }
-    majReglages(r => { if (k.startsWith('p-')) { const x = etp(r).perso.find(y => y.cle === k); if (x) x.nom = v; } else if (v) etp(r).noms[k] = v; else delete etp(r).noms[k]; });
-    toast(v ? 'Étape renommée : ' + nomFinal : 'Nom d’origine remis : ' + nomFinal); }));
+    if (!v && k.startsWith('p-')) { el.value = ici ? nomEtapeAffiche(ici[1]) : ''; toast('Une étape a besoin d’un nom : rien n’a changé'); return; }
+    /* En anglais, le champ montre le nom livré traduit : le laisser tel quel ne renomme rien, et taper le nom
+       d'origine traduit revient au nom d'origine (rien d'anglais n'est enregistré à sa place). */
+    if (ici && v === nomEtapeAffiche(ici[1])) { el.value = v; return; }
+    const vBase = base && v && v !== base[1] && v === nomEtapeAffiche(base[1]) ? '' : v;
+    const nomFinal = vBase || (base ? base[1] : '');
+    if (toutes.some(x => x[0] !== k && (sansAccents(x[1]) === sansAccents(nomFinal) || sansAccents(nomEtapeAffiche(x[1])) === sansAccents(nomEtapeAffiche(nomFinal))))) { el.value = ici ? nomEtapeAffiche(ici[1]) : ''; toast('« ' + nomEtapeAffiche(nomFinal) + ' » est déjà le nom d’une autre étape : choisis-en un autre'); return; }
+    if (ici && ici[1] === nomFinal) { el.value = nomEtapeAffiche(nomFinal); return; }
+    majReglages(r => { if (k.startsWith('p-')) { const x = etp(r).perso.find(y => y.cle === k); if (x) x.nom = vBase; } else if (vBase) etp(r).noms[k] = vBase; else delete etp(r).noms[k]; });
+    toast(vBase ? 'Étape renommée : ' + nomFinal : 'Nom d’origine remis : ' + nomEtapeAffiche(nomFinal)); }));
   document.querySelectorAll('[data-rg-cacher]').forEach(el => el.addEventListener('change', () => { const k0 = el.dataset.rgCacher, n0 = D.contacts.filter(c => c.etape === k0 && pipelineDe(c) === pipelineActif()).length;
     majReglages(r => { const k = el.dataset.rgCacher, e = etp(r), c = new Set(e.cachees || []); el.checked ? c.add(k) : c.delete(k); e.cachees = [...c]; });
     /* Étape occupée : masquée, mais affichée tant que des contacts y sont (sinon ils deviendraient invisibles). */
@@ -2022,8 +2041,8 @@ document.addEventListener('click', e => {
     toastAction(n + ' contact' + (n > 1 ? 's supprimés' : ' supprimé'), 'Annuler', () => { annuler(); sauver(); route(); toast('Suppression annulée : ' + n + ' contact' + (n > 1 ? 's' : '') + ' remis'); }); } }
   else if (t.dataset.lotVider !== undefined) { FC.sel = new Set(); route(); }
   else if (t.dataset.message) modaleMessage(t.dataset.message);
-  else if (t.dataset.msgCopier && !/\[à compléter : |\{\w+\}/.test(($('[data-msg-texte]') || {}).value || '')) { navigator.clipboard.writeText($('[data-msg-texte]').value).then(() => toast('Message copié')).catch(() => toast('Copie impossible : sélectionne le texte')); noterMessage(contact(t.dataset.msgCopier), 'copié'); }
-  else if ((t.dataset.msgWa || t.dataset.msgMail || t.dataset.msgCopier) && /\[à compléter : |\{\w+\}/.test(($('[data-msg-texte]') || {}).value || '')) { toast('Complète d’abord les passages [à compléter] du message'); }
+  else if (t.dataset.msgCopier && !/\[à compléter : |\[to fill in: |\{\w+\}/.test(($('[data-msg-texte]') || {}).value || '')) { navigator.clipboard.writeText($('[data-msg-texte]').value).then(() => toast('Message copié')).catch(() => toast('Copie impossible : sélectionne le texte')); noterMessage(contact(t.dataset.msgCopier), 'copié'); }
+  else if ((t.dataset.msgWa || t.dataset.msgMail || t.dataset.msgCopier) && /\[à compléter : |\[to fill in: |\{\w+\}/.test(($('[data-msg-texte]') || {}).value || '')) { toast('Complète d’abord les passages [à compléter] du message'); }
   else if (t.dataset.msgWa) { const c = contact(t.dataset.msgWa), wa = numeroWhatsApp(c), txt = $('[data-msg-texte]').value.trim();
     if (!wa) { toast('Numéro WhatsApp introuvable : vérifie le téléphone et le pays de la fiche'); return; }
     if (!txt) { toast('Le message est vide'); return; }

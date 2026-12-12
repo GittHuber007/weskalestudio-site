@@ -33,7 +33,7 @@
   const SYNCHRO = 5 * 60e3;
   const EMAIL_OK = /^[^@\s"<>()[\]\\,;:]{1,128}@[A-Za-z0-9.-]{1,128}\.[A-Za-z]{2,24}$/;
   const HOTE_OK = /^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
-  const TROU = /\{\w+\}|\{\{\w+\}\}|\[à compléter/;
+  const TROU = /\{\w+\}|\{\{\w+\}\}|\[à compléter|\[to fill in/;   /* marqueur FR ou EN (langue de l'interface) */
   const objet = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
   const txt = (x, n) => String(x == null ? '' : x).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
 

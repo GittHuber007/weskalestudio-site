@@ -28,13 +28,28 @@
   const TRIS = [['recent', 'Dernier échange en premier'], ['ancien', 'Le plus ancien en premier']];
   const GENRES = { message: 'Message', appel: 'Appel', rdv: 'Rendez-vous', etape: 'Étape', document: 'Document', tache: 'Tâche faite', journal: 'Journal' };
 
-  /* Réponses rapides livrées par défaut : mêmes variables que la fiche, aucun prix, aucun envoi. */
-  const REPONSES_DEFAUT = [
-    { nom: 'Accusé de réception', texte: 'Bonjour {{client}}, merci pour votre message. Je regarde cela et je reviens vers vous aujourd’hui.\n\n{{prestataire}}' },
-    { nom: 'Proposer un rendez-vous', texte: 'Bonjour {{client}}, pour en parler tranquillement, un appel de 15 minutes cette semaine vous irait-il ? Dites-moi vos créneaux, je m’adapte.\n\n{{prestataire}}' },
-    { nom: 'Relancer le devis', texte: 'Bonjour {{client}}, je reviens vers vous au sujet du devis envoyé. Avez-vous eu le temps de le regarder ? Je reste disponible pour toute question.\n\n{{prestataire}}' },
-    { nom: 'Demander une précision', texte: 'Bonjour {{client}}, pour vous répondre précisément il me manque une information :\n— \n\nMerci d’avance.\n\n{{prestataire}}' }
+  /* Réponses rapides livrées par défaut : mêmes variables que la fiche, aucun prix, aucun envoi.
+     Deux langues : une réponse enregistrée identique au texte livré (français ou anglais) suit la langue
+     de l'interface ; une réponse retouchée reste telle quelle (voir WKI18N.defaut, i18n.js). */
+  const I18 = window.WKI18N || null;
+  const EN = !!(I18 && I18.langue === 'en');
+  const dft = (v, p) => (I18 && I18.defaut ? I18.defaut(v, p, false) : v);
+  const REPONSES_LIVREES = [
+    { nom: { fr: 'Accusé de réception', en: 'Acknowledgment of receipt' },
+      texte: { fr: 'Bonjour {{client}}, merci pour votre message. Je regarde cela et je reviens vers vous aujourd’hui.\n\n{{prestataire}}',
+        en: 'Hello {{client}}, thank you for your message. I’m looking into it and will get back to you today.\n\n{{prestataire}}' } },
+    { nom: { fr: 'Proposer un rendez-vous', en: 'Suggest an appointment' },
+      texte: { fr: 'Bonjour {{client}}, pour en parler tranquillement, un appel de 15 minutes cette semaine vous irait-il ? Dites-moi vos créneaux, je m’adapte.\n\n{{prestataire}}',
+        en: 'Hello {{client}}, so we can talk it through properly, would a 15-minute call this week work for you? Let me know what times suit you and I’ll fit around them.\n\n{{prestataire}}' } },
+    { nom: { fr: 'Relancer le devis', en: 'Follow up on quote' },
+      texte: { fr: 'Bonjour {{client}}, je reviens vers vous au sujet du devis envoyé. Avez-vous eu le temps de le regarder ? Je reste disponible pour toute question.\n\n{{prestataire}}',
+        en: 'Hello {{client}}, I’m following up on the quote I sent you. Have you had a chance to look at it? I’m happy to answer any questions.\n\n{{prestataire}}' } },
+    { nom: { fr: 'Demander une précision', en: 'Ask for details' },
+      texte: { fr: 'Bonjour {{client}}, pour vous répondre précisément il me manque une information :\n— \n\nMerci d’avance.\n\n{{prestataire}}',
+        en: 'Hello {{client}}, to give you an accurate answer, I just need one more piece of information:\n• \n\nThanks in advance.\n\n{{prestataire}}' } }
   ];
+  const REPONSES_DEFAUT = REPONSES_LIVREES.map(r => ({ nom: r.nom[EN ? 'en' : 'fr'], texte: r.texte[EN ? 'en' : 'fr'] }));
+  const NOMS_LIVRES = REPONSES_LIVREES.map(r => r.nom), TEXTES_LIVRES = REPONSES_LIVREES.map(r => r.texte);
 
   /* État d'affichage (jamais enregistré). */
   const B = { filtre: null, ouvert: null, limite: PAS, brouillon: '', reponse: '', panneau: false };
@@ -55,7 +70,8 @@
       : [];
     return b;
   }
-  const reponses = () => reg().reponsesRapides;
+  /* Lecture pour l'affichage et les brouillons : nom et texte livrés dans la langue de l'interface. Rien n'est réécrit. */
+  const reponses = () => reg().reponsesRapides.map(r => ({ id: r.id, nom: dft(r.nom, NOMS_LIVRES), texte: dft(r.texte, TEXTES_LIVRES) }));
 
   /* ---------- index : les événements rangés par contact, une seule fois ---------- */
   let IDX = { sig: null, parContact: null, dernier: null, total: 0, ms: 0 };
@@ -266,12 +282,13 @@
   }
   function nomClient(c) {
     const p = String(c.nom || '').trim().split(/\s+/)[0];
-    return p || String(c.entreprise || '').trim() || nomContact(c);
+    return p || String(c.entreprise || '').trim() || (EN ? 'there' : nomContact(c));
   }
-  const LIBELLES = { client: 'nom du client', prestataire: 'ton nom ou ton entreprise, dans Réglages' };
+  const LIBELLES = EN ? { client: 'client name', prestataire: 'your name or business, in Settings' } : { client: 'nom du client', prestataire: 'ton nom ou ton entreprise, dans Réglages' };
+  const A_COMPLETER = EN ? '[to fill in: ' : '[à compléter : ';
   function remplir(t, c) {
     const v = { client: nomClient(c), prestataire: nomPrestataire() };
-    return String(t).replace(/\{\{(\w+)\}\}/g, (m, k) => (k in v && String(v[k]).trim()) ? v[k] : '[à compléter : ' + (LIBELLES[k] || k) + ']');
+    return String(t).replace(/\{\{(\w+)\}\}/g, (m, k) => (k in v && String(v[k]).trim()) ? v[k] : A_COMPLETER + (LIBELLES[k] || k) + ']');
   }
 
   /* ---------- vue ---------- */
@@ -420,7 +437,7 @@
   }
   function lienMail(c) {
     const r = reponses().find(x => x.id === B.reponse);
-    return 'mailto:' + encodeURIComponent(c.email || '') + '?subject=' + encodeURIComponent(r ? r.nom : 'Votre message') + '&body=' + encodeURIComponent(B.brouillon);
+    return 'mailto:' + encodeURIComponent(c.email || '') + '?subject=' + encodeURIComponent(r ? r.nom : (EN ? 'Your message' : 'Votre message')) + '&body=' + encodeURIComponent(B.brouillon);
   }
   function majLiens(c) {
     const wa = $('[data-bo-wa]');
@@ -455,7 +472,7 @@
       + '</select></label><label class="bo-reg__champ"><span class="mono">Filtre à l’ouverture</span><select class="champ" data-bo-reg-filtre>'
       + FILTRES.map(([k, n]) => '<option value="' + k + '"' + (b.filtreDefaut === k ? ' selected' : '') + '>' + n + '</option>').join('')
       + '</select></label></div>'
-      + '<div class="bo-reg__liste">' + (b.reponsesRapides.map(bloc).join('') || '<p class="vide">Aucune réponse rapide.</p>') + '</div>'
+      + '<div class="bo-reg__liste">' + (reponses().map(bloc).join('') || '<p class="vide">Aucune réponse rapide.</p>') + '</div>'
       + '<div class="actions bo-reg__actions"><button type="button" class="btn btn--petit" data-bo-ajout>Ajouter une réponse</button>'
       + '<button type="button" class="btn btn--lime" data-bo-reg-ok>Enregistrer</button></div></section>';
     const g = $('.grille2', vue);
@@ -483,7 +500,7 @@
       e.preventDefault(); toast('Rôle lecture seule : modification désactivée'); return;
     }
     /* Un brouillon qui contient encore « [à compléter : …] » ne part pas tel quel dans WhatsApp ou l'e-mail. */
-    if ((d.boWa || d.boMail) && /\[à compléter/.test(B.brouillon)) {
+    if ((d.boWa || d.boMail) && /\[(à compléter|to fill in)/.test(B.brouillon)) {
       e.preventDefault(); toast('Complète d’abord le brouillon : il reste « [à compléter : …] »'); return;
     }
     if (d.boOuvrir) { e.preventDefault(); ouvrir(d.boOuvrir); }

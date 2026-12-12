@@ -35,3 +35,8 @@
   .rp-rappel__a { gap: 6px; }
   .rp-kpis { grid-template-columns: 1fr 1fr; }
 }
+/* Lien d'abonnement d'agenda (Google Agenda) */
+.rp-ical .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.rp-ical__url { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+.rp-ical__etapes { margin: 14px 0 0; padding-left: 20px; font-size: 12.5px; line-height: 1.6; }
+.rp-ical__etapes li + li { margin-top: 4px; }

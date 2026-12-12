@@ -1,10 +1,13 @@
 /* CRM TopMove · 10 modèles de devis par corps de métier (chargé avant devis.js).
    Chaque modèle remplit la description, les lignes, la validité et les conditions du devis, en français ou en anglais
    selon la langue du document. Les prix restent vides : chaque client met les siens, dans sa devise.
-   Format d'une ligne : [libellé, détail, quantité]. Conditions : une par ligne, « Titre : texte ». */
+   Format d'une ligne : [libellé, détail, quantité]. Conditions : une par ligne, « Titre : texte ».
+   reperes : un EXEMPLE de prix unitaire par ligne, en euros, affiché grisé dans le champ prix (« ex. 450 € »).
+   Jamais enregistré, jamais compté : un devis dont une ligne n'a pas de prix saisi ne peut pas être enregistré.
+   Ordres de grandeur indicatifs, à remplacer par le client ; pas des tarifs du marché vérifiés. */
 window.MODELES_DEVIS = [
   {
-    id: 'agence', nom: 'Agence web et marketing', validite: 30,
+    id: 'agence', nom: 'Agence web et marketing', validite: 30, reperes: [2400, 600, 450, 150, 90],
     fr: {
       objet: 'Création d’un site vitrine et lancement de la présence en ligne.',
       lignes: [['Création du site', 'Maquette, intégration et mise en ligne, jusqu’à 5 pages', '1'], ['Rédaction des contenus', 'Textes des pages, optimisés pour Google', '1'], ['Référencement local', 'Fiche Google, mots-clés et suivi de position', '1'], ['Hébergement et nom de domaine', '12 mois', '1'], ['Maintenance mensuelle', 'Mises à jour, sauvegardes et petites modifications', '12']],
@@ -17,7 +20,7 @@ window.MODELES_DEVIS = [
     }
   },
   {
-    id: 'batiment', nom: 'Bâtiment et rénovation', validite: 30,
+    id: 'batiment', nom: 'Bâtiment et rénovation', validite: 30, reperes: [600, 1800, 70, 900, 1200],
     fr: {
       objet: 'Rénovation d’une salle de bains : dépose, plomberie, carrelage et finitions.',
       lignes: [['Dépose et évacuation', 'Dépose de l’existant et évacuation des gravats', '1'], ['Plomberie', 'Alimentation et évacuation, pose des sanitaires', '1'], ['Carrelage sol et murs', 'Fourniture et pose, prix au m²', '12'], ['Électricité', 'Mise aux normes des prises et de l’éclairage', '1'], ['Peinture et finitions', 'Plafond et murs, nettoyage de fin de chantier', '1']],
@@ -30,7 +33,7 @@ window.MODELES_DEVIS = [
     }
   },
   {
-    id: 'bijouterie', nom: 'Bijouterie et joaillerie', validite: 15,
+    id: 'bijouterie', nom: 'Bijouterie et joaillerie', validite: 15, reperes: [350, 900, 1500, 1200, 60],
     fr: {
       objet: 'Création sur mesure d’une bague, du dessin à la remise en boutique.',
       lignes: [['Dessin et rendu 3D', 'Deux propositions, une série de modifications', '1'], ['Métal', 'Or 18 carats, poids estimé', '1'], ['Pierre principale', 'Selon la pierre choisie, avec son certificat', '1'], ['Fabrication à l’atelier', 'Façonnage, sertissage et polissage', '1'], ['Gravure', 'Texte ou date à l’intérieur de l’anneau', '1']],
@@ -43,7 +46,7 @@ window.MODELES_DEVIS = [
     }
   },
   {
-    id: 'dentaire', nom: 'Clinique dentaire', validite: 60,
+    id: 'dentaire', nom: 'Clinique dentaire', validite: 60, reperes: [50, 70, 90, 600, 400],
     fr: {
       objet: 'Plan de traitement proposé après la consultation.',
       lignes: [['Consultation et bilan', 'Examen, radiographie panoramique', '1'], ['Détartrage et polissage', 'Une séance', '1'], ['Soin de carie', 'Par dent traitée', '2'], ['Couronne céramique', 'Empreinte, provisoire et pose', '1'], ['Blanchiment', 'Au fauteuil, une séance', '1']],
@@ -56,7 +59,7 @@ window.MODELES_DEVIS = [
     }
   },
   {
-    id: 'immobilier', nom: 'Agence immobilière', validite: 30,
+    id: 'immobilier', nom: 'Agence immobilière', validite: 30, reperes: [250, 300, 200, 9000],
     fr: {
       objet: 'Mandat de vente d’un appartement : estimation, diffusion et accompagnement jusqu’à l’acte.',
       lignes: [['Estimation du bien', 'Visite, étude du marché et avis de valeur écrit', '1'], ['Reportage photo et visite virtuelle', 'Photos professionnelles et plan', '1'], ['Diffusion de l’annonce', 'Portails immobiliers et réseaux sociaux, 3 mois', '1'], ['Honoraires de transaction', 'En pourcentage du prix de vente, dus à la signature de l’acte', '1']],
@@ -69,7 +72,7 @@ window.MODELES_DEVIS = [
     }
   },
   {
-    id: 'traiteur', nom: 'Restauration et traiteur', validite: 15,
+    id: 'traiteur', nom: 'Restauration et traiteur', validite: 15, reperes: [18, 35, 6, 140, 250],
     fr: {
       objet: 'Réception de 80 personnes : cocktail, buffet et service.',
       lignes: [['Cocktail', '8 pièces salées et sucrées par personne', '80'], ['Buffet', 'Entrées, deux plats chauds et desserts, par personne', '80'], ['Boissons sans alcool', 'Jus frais, eaux et boissons chaudes, par personne', '80'], ['Service', 'Maîtres d’hôtel, par tranche de 4 heures', '4'], ['Vaisselle et nappage', 'Location, livraison et reprise', '1']],
@@ -82,7 +85,7 @@ window.MODELES_DEVIS = [
     }
   },
   {
-    id: 'photo', nom: 'Photographie et vidéo', validite: 30,
+    id: 'photo', nom: 'Photographie et vidéo', validite: 30, reperes: [1800, 1500, 400, 350, 80],
     fr: {
       objet: 'Reportage photo et vidéo d’un mariage, de la préparation à la soirée.',
       lignes: [['Reportage photo', 'Préparatifs, cérémonie et soirée, journée complète', '1'], ['Film du mariage', 'Montage de 5 minutes et version longue', '1'], ['Retouche des photos', 'Sélection et retouche, galerie en ligne', '1'], ['Album imprimé', '30 x 30 cm, 40 pages', '1'], ['Déplacement', 'Au-delà de 50 km', '1']],
@@ -95,7 +98,7 @@ window.MODELES_DEVIS = [
     }
   },
   {
-    id: 'formation', nom: 'Formation et coaching', validite: 30,
+    id: 'formation', nom: 'Formation et coaching', validite: 30, reperes: [600, 1200, 25, 90, 400],
     fr: {
       objet: 'Programme de formation de deux jours pour une équipe commerciale.',
       lignes: [['Analyse des besoins', 'Entretien avec le responsable et questionnaire aux participants', '1'], ['Formation en présentiel', 'Par journée, groupe jusqu’à 10 personnes', '2'], ['Supports de formation', 'Guide et exercices remis à chaque participant', '10'], ['Suivi individuel', 'Séance de coaching d’une heure, par participant', '10'], ['Bilan de fin de formation', 'Évaluation et recommandations écrites', '1']],
@@ -108,7 +111,7 @@ window.MODELES_DEVIS = [
     }
   },
   {
-    id: 'beaute', nom: 'Beauté, esthétique et spa', validite: 30,
+    id: 'beaute', nom: 'Beauté, esthétique et spa', validite: 30, reperes: [50, 75, 45, 70, 60],
     fr: {
       objet: 'Forfait de soins sur trois mois.',
       lignes: [['Diagnostic de peau', 'Première séance, conseils personnalisés', '1'], ['Soin du visage', 'Séance de 60 minutes', '6'], ['Hammam et gommage', 'Séance de 45 minutes', '3'], ['Massage relaxant', 'Séance de 60 minutes', '3'], ['Produits de soin à domicile', 'Routine conseillée', '1']],
@@ -121,7 +124,7 @@ window.MODELES_DEVIS = [
     }
   },
   {
-    id: 'garage', nom: 'Garage et mécanique', validite: 15,
+    id: 'garage', nom: 'Garage et mécanique', validite: 15, reperes: [60, 180, 140, 90, 65],
     fr: {
       objet: 'Révision et réparation du véhicule après diagnostic.',
       lignes: [['Diagnostic électronique', 'Lecture des codes défaut et contrôle', '1'], ['Révision constructeur', 'Vidange, filtres et points de contrôle', '1'], ['Plaquettes de frein avant', 'Pièces et main-d’œuvre', '1'], ['Pneumatiques', 'Fourniture, montage et équilibrage, par pneu', '2'], ['Main-d’œuvre complémentaire', 'Par heure', '1']],

@@ -25,7 +25,14 @@
   const MAX_MODELE = 1200;
   const MODELE_WA = 'Bonjour {{client}}, le projet est livré. Si le travail vous a convenu, un avis public nous aide beaucoup : {{lien}}\nMerci,\n{{prestataire}}';
   const MODELE_MAIL = 'Bonjour {{client}},\n\nLe projet est livré. Si le résultat vous a convenu, un avis public nous aide beaucoup à être trouvés : {{lien}}\n\nQuelques lignes suffisent. Merci pour votre temps.\n\n{{prestataire}}';
-  const SUJET_MAIL = 'Votre avis sur notre travail';
+  /* Textes livrés en deux langues : un modèle enregistré identique au texte livré (français ou anglais) suit
+     la langue de l'interface ; un modèle retouché reste tel quel (WKI18N.defaut, i18n.js). */
+  const I18 = window.WKI18N || null;
+  const EN = !!(I18 && I18.langue === 'en');
+  const dft = (v, p) => (I18 && I18.defaut ? I18.defaut(v, p) : v);
+  const LIVRE_WA = { fr: MODELE_WA, en: 'Hello {{client}}, the project has been delivered. If you were happy with the work, a public review would help us a lot: {{lien}}\nThank you,\n{{prestataire}}' };
+  const LIVRE_MAIL = { fr: MODELE_MAIL, en: 'Hello {{client}},\n\nThe project has been delivered. If you were happy with the result, a public review would really help others find us: {{lien}}\n\nA few lines are enough. Thank you for your time.\n\n{{prestataire}}' };
+  const SUJET_MAIL = EN ? 'Your feedback on our work' : 'Votre avis sur notre travail';
   const ICONE = '<svg class="ico" viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M10.27 21a2 2 0 0 0 3.46 0"/><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/></svg>';
 
   /* État de l'écran en mémoire. Ce qui a déjà été notifié (résumé du jour, rendez-vous) est en plus gardé dans
@@ -80,6 +87,8 @@
   function avis() {
     const a = avisBrut();
     a.lien = lienUnique();
+    a.modeleWhatsapp = dft(a.modeleWhatsapp, LIVRE_WA);
+    a.modeleMail = dft(a.modeleMail, LIVRE_MAIL);
     return a;
   }
   /* Au chargement : on remet nos clés en forme, et une donnée corrompue est jetée sans faire planter l'app. */
@@ -154,9 +163,10 @@
     return txt(objet(r.identite).entreprise, 80).trim() || txt(objet(r.emetteur).nom, 120).trim();
   }
   function remplir(modele, c) {
-    const v = { client: nomContact(c) || 'votre entreprise', prestataire: prestataire(), lien: avis().lien };
-    const LIBELLES = { client: 'nom du client', prestataire: 'ton nom ou ton entreprise, dans Réglages', lien: 'lien d’avis, dans Réglages' };
-    return String(modele).replace(/\{\{(client|prestataire|lien)\}\}/g, (m, k) => String(v[k] || '').trim() || '[à compléter : ' + LIBELLES[k] + ']');
+    const v = { client: EN ? (String(c.entreprise || c.nom || '').trim() || 'there') : (nomContact(c) || 'votre entreprise'), prestataire: prestataire(), lien: avis().lien };
+    const LIBELLES = EN ? { client: 'client name', prestataire: 'your name or business, in Settings', lien: 'review link, in Settings' }
+      : { client: 'nom du client', prestataire: 'ton nom ou ton entreprise, dans Réglages', lien: 'lien d’avis, dans Réglages' };
+    return String(modele).replace(/\{\{(client|prestataire|lien)\}\}/g, (m, k) => String(v[k] || '').trim() || (EN ? '[to fill in: ' : '[à compléter : ') + LIBELLES[k] + ']');
   }
   function demanderAvis(c, canal) {
     if (!c) return;

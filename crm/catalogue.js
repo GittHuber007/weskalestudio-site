@@ -15,7 +15,14 @@
   const MAX_CTS = 1e12;      /* 10 milliards d'unités : au-delà, la valeur est refusée */
   const MAX_TVA = 10000;     /* 100 % en centièmes, comme devis.js */
   const COLONNES = ['ref', 'nom', 'description', 'prix', 'unite', 'tva', 'devise'];   /* devise : facultative à l'import */
-  const MODELE_DEFAUT = 'Bonjour {client}, voici le lien de paiement pour régler {montant} ({numero}) :\n{lien}\nMerci et à bientôt.';
+  /* Message livré en deux langues : un modèle enregistré identique à l'un d'eux suit la langue de l'interface,
+     un modèle retouché reste tel quel (WKI18N.defaut, i18n.js). */
+  const I18 = window.WKI18N || null;
+  const EN = !!(I18 && I18.langue === 'en');
+  const MODELE_LIVRE = { fr: 'Bonjour {client}, voici le lien de paiement pour régler {montant} ({numero}) :\n{lien}\nMerci et à bientôt.',
+    en: 'Hello {client}, here is the payment link to settle {montant} ({numero}):\n{lien}\nThank you, and see you soon.' };
+  const MODELE_DEFAUT = MODELE_LIVRE[EN ? 'en' : 'fr'];
+  const modeleLangue = m => (I18 && I18.defaut ? I18.defaut(m, MODELE_LIVRE) : (m || MODELE_DEFAUT));
   const URL_OK = /^https:\/\/[^\s<>"'`]{4,}$/;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -329,7 +336,7 @@
     return htmlFormLien() +
       '<div class="liste" data-enc-liste>' + (ls.map(htmlLien).join('') || '<p class="vide">Aucun lien de paiement enregistré.</p>') + '</div>' +
       '<label class="cat-champ cat-modele"><span class="mono">Modèle de message · {client} {montant} {numero} {lien}</span>' +
-      '<textarea class="champ" data-enc-modele rows="4" maxlength="' + MAX_MODELE + '" placeholder="' + esc(MODELE_DEFAUT) + '">' + esc(modeleMessage()) + '</textarea></label>' +
+      '<textarea class="champ" data-enc-modele rows="4" maxlength="' + MAX_MODELE + '" placeholder="' + esc(MODELE_DEFAUT) + '">' + esc((m => m ? modeleLangue(m) : '')(modeleMessage())) + '</textarea></label>' +
       '<div class="actions"><button type="button" class="btn btn--lime" data-enc-modele-ok>Enregistrer le modèle</button></div>';
   }
   function htmlEncaissement() {
@@ -487,18 +494,19 @@
   const ligneTexte = a => [a.nom, a.desc, '1', ecrirePrix(a.prix) + ' ' + a.devise + (a.unite ? ' / ' + a.unite : '')].filter(Boolean).join(' · ');
 
   /* ---------- encaissement : facture et fiche contact ---------- */
-  const remplirModele = (modele, v) => String(modele || MODELE_DEFAUT).replace(/\{(client|montant|numero|lien)\}/g, (m, k) => v[k] == null ? '' : String(v[k]));
+  const remplirModele = (modele, v) => String(modeleLangue(modele) || MODELE_DEFAUT).replace(/\{(client|montant|numero|lien)\}/g, (m, k) => v[k] == null ? '' : String(v[k]));
   const facturesDe = c => (c && Array.isArray(c.documents)) ? c.documents.filter(d => d && typeof d === 'object' && d.type === 'facture') : [];
   const nomContact = c => (c && (c.entreprise || c.nom)) || '';
   function infosPaiement(c, doc) {
     const devise = (doc && /^[A-Z]{3}$/.test(doc.devise || '')) ? doc.devise : (/^[A-Z]{3}$/.test((c && c.devise) || '') ? c.devise : deviseDefaut());
     const cts = doc ? Math.max(0, Math.round(Number(doc.total) || 0)) : Math.max(0, Math.round((Number(c && c.valeur) || 0) * 100));
-    return { devise, cts, montant: cts ? montantTexte(cts, devise) : '', numero: doc && doc.numero ? 'facture n° ' + doc.numero : '' };
+    const d = DF(), montant = !cts ? '' : (EN && d ? d.argent(cts, devise, 'en') : montantTexte(cts, devise));
+    return { devise, cts, montant, numero: doc && doc.numero ? (EN ? 'invoice no. ' : 'facture n° ') + doc.numero : '' };
   }
   function htmlPanneauEnc(c, doc) {
     const ls = liens(), inf = infosPaiement(c, doc);
     const tel = (typeof numeroWhatsApp === 'function' ? numeroWhatsApp(c) : '') || '';
-    const sujet = inf.numero ? 'Paiement · ' + inf.numero : 'Paiement';
+    const sujet = EN ? (inf.numero ? 'Payment · ' + inf.numero : 'Payment') : (inf.numero ? 'Paiement · ' + inf.numero : 'Paiement');
     const corps = ls.map(l => {
       const msg = remplirModele(modeleMessage(), { client: nomContact(c), montant: inf.montant, numero: inf.numero, lien: l.url });
       return '<div class="cat-enc__lien" data-enc-bloc="' + esc(l.id) + '">' +

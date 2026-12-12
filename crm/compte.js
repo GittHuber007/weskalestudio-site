@@ -484,7 +484,9 @@
     'crm_entrees_a_traiter', 'crm_entrees_marquer', 'crm_liens_lister', 'crm_lien_creer', 'crm_lien_revoquer',
     /* envoi depuis la boîte du client (migration-envois.sql + migration-envoi-boite.sql) */
     'crm_envois_etat', 'crm_envois_lister', 'crm_boite_etat', 'crm_boite_regler', 'crm_envoi_programmer',
-    'crm_envoi_annuler', 'crm_envois_file', 'crm_desinscriptions_a_recuperer', 'crm_desinscriptions_marquer'];
+    'crm_envoi_annuler', 'crm_envois_file', 'crm_desinscriptions_a_recuperer', 'crm_desinscriptions_marquer',
+    /* lien d'abonnement d'agenda (migration-agenda-ical.sql) : rdv-plus.js reste éteint tant que l'état ne répond pas */
+    'crm_agenda_lien_creer', 'crm_agenda_lien_etat', 'crm_agenda_lien_revoquer'];
   function rpcPermis(nom) { return RPC_PERMISES.indexOf(nom) >= 0; }
   function pontRpc(nom, args) {
     var ok = RPC_PERMISES;
@@ -893,6 +895,8 @@
     /* Lus par equipe.js : l'espace réellement ouvert (celui du compte tant que la migration
        d'équipe n'est pas posée) et le rôle du compte dans cet espace (null = inconnu). */
     espaceId: function () { return espace() || null; },
+    /* Adresse du lien d'abonnement d'agenda (fonction Edge crm-ical). Le jeton n'est gardé nulle part ici. */
+    urlAgenda: function (jeton) { return /^[A-Za-z0-9_-]{43}$/.test(String(jeton)) ? SB_URL + '/functions/v1/crm-ical?t=' + jeton : ''; },
     monRole: function () { return etat.roleEquipe; },
     surFusion: null,
 

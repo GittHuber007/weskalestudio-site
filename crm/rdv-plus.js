@@ -25,16 +25,25 @@
   const CANAUX = ['whatsapp', 'email'];
   const PRESENCES = ['venu', 'absent'];
   const ISO_MIN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
-  const OBJET_MAIL = 'Votre rendez-vous';
   const VARS = ['client', 'date', 'heure', 'lieu', 'prestataire'];
+  /* Langue des textes livrés : celle de l'interface (i18n.js). Un modèle enregistré identique au texte livré
+     (en français ou en anglais) suit la langue ; un modèle retouché reste tel quel. */
+  const I18 = window.WKI18N || null;
+  const EN = !!(I18 && I18.langue === 'en');
+  const dft = (v, p) => (I18 && I18.defaut ? I18.defaut(v, p) : (String(v == null ? '' : v).trim() ? v : p.fr));
+  const OBJET_MAIL = EN ? 'Your appointment' : 'Votre rendez-vous';
+  const MODELES_LIVRES = {
+    veille: { fr: 'Bonjour {{client}}, nous confirmons votre rendez-vous du {{date}} à {{heure}} ({{lieu}}). Si vous devez le déplacer, répondez à ce message. {{prestataire}}',
+      en: 'Hello {{client}}, this is to confirm your appointment on {{date}} at {{heure}} ({{lieu}}). If you need to reschedule, just reply to this message. {{prestataire}}' },
+    rappel: { fr: 'Bonjour {{client}}, petit rappel : nous vous attendons aujourd’hui à {{heure}} ({{lieu}}). À tout à l’heure. {{prestataire}}',
+      en: 'Hello {{client}}, just a quick reminder: we look forward to seeing you today at {{heure}} ({{lieu}}). See you soon. {{prestataire}}' },
+    absence: { fr: 'Bonjour {{client}}, nous ne vous avons pas vu au rendez-vous du {{date}} à {{heure}}. Souhaitez-vous en fixer un autre ? {{prestataire}}',
+      en: 'Hello {{client}}, we didn’t see you at your appointment on {{date}} at {{heure}}. Would you like to book another one? {{prestataire}}' }
+  };
 
   const DEFAUTS = {
     rappels: { actif: false, delais: [24, 2], canal: 'whatsapp' },
-    modeles: {
-      veille: 'Bonjour {{client}}, nous confirmons votre rendez-vous du {{date}} à {{heure}} ({{lieu}}). Si vous devez le déplacer, répondez à ce message. {{prestataire}}',
-      rappel: 'Bonjour {{client}}, petit rappel : nous vous attendons aujourd’hui à {{heure}} ({{lieu}}). À tout à l’heure. {{prestataire}}',
-      absence: 'Bonjour {{client}}, nous ne vous avons pas vu au rendez-vous du {{date}} à {{heure}}. Souhaitez-vous en fixer un autre ? {{prestataire}}'
-    },
+    modeles: { veille: dft('', MODELES_LIVRES.veille), rappel: dft('', MODELES_LIVRES.rappel), absence: dft('', MODELES_LIVRES.absence) },
     organisateur: ''
   };
   const NOM_MODELE = { veille: 'Rappel à 12 h ou plus (la veille)', rappel: 'Rappel à moins de 12 h (le jour même)', absence: 'Message après une absence' };
@@ -53,7 +62,7 @@
     if (!delais.length) delais = DEFAUTS.rappels.delais.slice();
     const sm = (o.modeles && typeof o.modeles === 'object' && !Array.isArray(o.modeles)) ? o.modeles : {};
     const modeles = {};
-    Object.keys(DEFAUTS.modeles).forEach(k => { const v = texte(sm[k], MAX_MODELE).trim(); modeles[k] = v || DEFAUTS.modeles[k]; });
+    Object.keys(DEFAUTS.modeles).forEach(k => { const v = texte(sm[k], MAX_MODELE).trim(); modeles[k] = v ? dft(v, MODELES_LIVRES[k]) : DEFAUTS.modeles[k]; });
     return {
       rappels: { actif: sr.actif === true, delais, canal: CANAUX.includes(sr.canal) ? sr.canal : DEFAUTS.rappels.canal },
       modeles,
@@ -90,7 +99,7 @@
   }
   const lieuRdv = c => texte((c.rdv || {}).lieu, 120).trim();
   const objetRdv = c => texte((c.rdv || {}).objet, 160).trim();
-  const nomClient = c => String((c && (c.nom || c.entreprise)) || '').trim() || 'Bonjour';
+  const nomClient = c => String((c && (c.nom || c.entreprise)) || '').trim() || (EN ? 'there' : 'Bonjour');
   const nomFiche = c => (typeof nomContact === 'function' ? nomContact(c) : String((c && (c.entreprise || c.nom)) || 'Sans nom'));
   const joignable = c => (c.desinscrit !== true && c.etape !== 'perdu');
   const waDe = c => (typeof numeroWhatsApp === 'function' ? String(numeroWhatsApp(c) || '') : '');
@@ -370,7 +379,97 @@
       '<div class="actions"><button type="button" class="btn btn--lime" data-rp-reg-ok>Enregistrer</button></div></section>';
     const g2 = $('.grille2', vue);
     if (g2) g2.insertAdjacentHTML('afterend', html); else vue.insertAdjacentHTML('beforeend', html);
+    const rp = $('.rp-reg', vue);
+    if (rp && !$('.rp-ical', vue)) { rp.insertAdjacentHTML('afterend', htmlAgenda()); agendaCharger(); }
   }
+  /* ---------- lien d'abonnement d'agenda (Google Agenda, Apple, Outlook), fonction Edge crm-ical ----------
+     Le jeton n'est montré qu'à sa création (la base n'en garde que l'empreinte) : il vit ici, en mémoire, jusqu'au
+     rechargement de la page, jamais dans D ni dans le localStorage. Sans Compte.rpc (copie locale, migration absente),
+     le bloc explique qu'il faut le compte en ligne et n'appelle rien. */
+  const AG = { jeton: '', etat: null, charge: false, occupe: false };
+  const agendaEnLigne = () => !!(window.Compte && typeof Compte.rpc === 'function' && typeof Compte.rpcPermis === 'function'
+    && Compte.rpcPermis('crm_agenda_lien_etat') && typeof Compte.urlAgenda === 'function');
+  const fI = (g, v) => (I18 && typeof I18.f === 'function' ? I18.f(g, v) : g.replace(/\{(\d+)\}/g, (x, k) => (v[k] == null ? '' : String(v[k]))));
+  const dateLisible = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+  async function agendaRpc(nom, args) {
+    try { const r = await Compte.rpc(nom, args || {}); return r && !r.error && r.data && r.data.ok ? r.data : null; } catch (e) { return null; }
+  }
+  async function agendaCharger() {
+    if (!agendaEnLigne() || AG.charge) return;
+    AG.charge = true;
+    AG.etat = await agendaRpc('crm_agenda_lien_etat');
+    if (!AG.etat) AG.etat = { ok: false };
+    peindreAgenda();
+  }
+  function htmlAgendaEtat() {
+    if (!agendaEnLigne()) return '<p class="vide rp-note">Disponible une fois connecté à ton compte en ligne.</p>';
+    const e = AG.etat;
+    if (!e) return '<p class="vide rp-note">Chargement…</p>';
+    if (!e.ok) return '<p class="vide rp-note">Lien d’agenda indisponible pour le moment. Réessaie plus tard.</p>';
+    const url = AG.jeton ? Compte.urlAgenda(AG.jeton) : '';
+    let h = '';
+    if (url) {
+      h += '<label class="rp-champ rp-champ--large"><span class="mono">Ton lien d’agenda</span>' +
+        '<input class="champ rp-ical__url" data-rp-ical-url readonly translate="no" value="' + esc(url) + '"></label>' +
+        '<p class="vide rp-note">Garde ce lien pour toi : toute personne qui l’a voit tes rendez-vous. Il ne sera plus affiché après le rechargement de la page.</p>';
+    } else if (e.actif) {
+      h += '<p class="rp-note" translate="no">' + esc(fI('Lien actif depuis le {0}.', [dateLisible(e.cree_le)])) + ' ' +
+        esc(e.dernier_acces ? fI('Dernière lecture par l’agenda : {0}.', [dateLisible(e.dernier_acces)]) : fI('Aucune lecture par un agenda pour l’instant.', [])) + '</p>' +
+        '<p class="vide rp-note">Le lien n’est affiché qu’à sa création. Perdu ? Régénère-le : l’ancien cesse de fonctionner.</p>';
+    }
+    h += '<div class="actions">';
+    if (!e.actif) h += '<button type="button" class="btn btn--lime" data-rp-ical="creer"' + (AG.occupe ? ' disabled' : '') + '>Créer mon lien d’agenda</button>';
+    else {
+      if (url) h += '<button type="button" class="btn btn--lime" data-rp-ical="copier">Copier le lien</button>';
+      h += '<button type="button" class="btn" data-rp-ical="regenerer"' + (AG.occupe ? ' disabled' : '') + '>Régénérer le lien</button>' +
+        '<button type="button" class="btn" data-rp-ical="revoquer"' + (AG.occupe ? ' disabled' : '') + '>Désactiver le lien</button>';
+    }
+    return h + '</div>';
+  }
+  function htmlAgenda() {
+    return '<section class="bloc rp-ical" id="agenda-google"><h2>Google Agenda</h2>' +
+      '<p class="vide rp-note">Tes rendez-vous du CRM s’affichent dans Google Agenda, Apple Calendrier ou Outlook grâce à un lien secret. Sens unique : le CRM envoie, l’agenda affiche. Google relit le lien de lui-même : un changement peut mettre plusieurs heures à apparaître.</p>' +
+      '<p class="vide rp-note">Ce qui part dans l’agenda : l’objet du rendez-vous, le nom du contact, le lieu et l’heure. Jamais le téléphone, l’e-mail ni les notes.</p>' +
+      '<div data-rp-ical-etat>' + htmlAgendaEtat() + '</div>' +
+      '<ol class="rp-ical__etapes">' +
+      '<li>Crée ton lien, puis copie-le.</li>' +
+      '<li>Sur un ordinateur, ouvre Google Agenda (calendar.google.com). À gauche, à côté de « Autres agendas », clique sur « + », puis « À partir de l’URL ».</li>' +
+      '<li>Colle le lien et valide. Tes rendez-vous apparaissent sous « Autres agendas », sur l’ordinateur comme sur le téléphone.</li>' +
+      '</ol></section>';
+  }
+  function peindreAgenda() {
+    const z = $('[data-rp-ical-etat]');
+    if (z) z.innerHTML = htmlAgendaEtat();
+  }
+  async function actionAgenda(quoi) {
+    if (!agendaEnLigne() || AG.occupe) return;
+    if (quoi === 'copier') {
+      const u = $('[data-rp-ical-url]'), v = u ? u.value : '';
+      if (!v) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(() => toast('Lien copié')).catch(() => { u.focus(); u.select(); toast('Copie impossible : le lien est sélectionné'); });
+      else { u.focus(); u.select(); toast('Copie impossible : le lien est sélectionné'); }
+      return;
+    }
+    if (quoi === 'regenerer' && !confirm('Régénérer le lien ? L’ancien cessera de fonctionner : il faudra coller le nouveau dans Google Agenda.')) return;
+    if (quoi === 'revoquer' && !confirm('Désactiver le lien ? L’agenda abonné ne recevra plus tes rendez-vous.')) return;
+    AG.occupe = true; peindreAgenda();
+    if (quoi === 'revoquer') {
+      const r = await agendaRpc('crm_agenda_lien_revoquer');
+      AG.occupe = false;
+      if (r) { AG.jeton = ''; AG.etat = { ok: true, actif: false }; toast('Lien d’agenda désactivé'); } else toast('Action impossible pour le moment');
+      peindreAgenda(); return;
+    }
+    let fuseau = '';
+    try { fuseau = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+    const r = await agendaRpc('crm_agenda_lien_creer', { p_langue: EN ? 'en' : 'fr', p_fuseau: fuseau });
+    AG.occupe = false;
+    if (r && typeof r.jeton === 'string' && Compte.urlAgenda(r.jeton)) {
+      AG.jeton = r.jeton; AG.etat = { ok: true, actif: true, cree_le: new Date().toISOString(), dernier_acces: null };
+      toast(quoi === 'regenerer' ? 'Nouveau lien créé : l’ancien ne fonctionne plus' : 'Lien d’agenda créé');
+    } else toast('Création du lien impossible pour le moment');
+    peindreAgenda();
+  }
+
   function enregistrerReglages() {
     const s = $('.rp-reg');
     if (!s) return;
@@ -389,8 +488,9 @@
 
   /* ---------- un seul écouteur délégué (CSP : aucun onclick dans le HTML) ---------- */
   document.addEventListener('click', ev => {
-    const t = ev.target.closest('[data-rp-reg-ok],[data-rp-copier],[data-rp-fait],[data-rp-ics],[data-rp-ics-tous],[data-rp-presence]');
+    const t = ev.target.closest('[data-rp-reg-ok],[data-rp-copier],[data-rp-fait],[data-rp-ics],[data-rp-ics-tous],[data-rp-presence],[data-rp-ical]');
     if (!t) return;
+    if (t.dataset.rpIcal) { actionAgenda(t.dataset.rpIcal); return; }
     if (t.dataset.rpRegOk !== undefined) { enregistrerReglages(); return; }
     if (t.dataset.rpIcsTous !== undefined) {
       const l = rdvAVenir();

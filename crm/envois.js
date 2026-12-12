@@ -47,12 +47,17 @@
   const MAX_REGISTRE = 1000, MAX_SIGNATURE = 400, MAX_SUJET = 200, MAX_TEXTE = 20000;
   const EMAIL_OK = /^[^@\s]{1,128}@[^@\s]{1,128}\.[A-Za-z]{2,24}$/;
   const CLE_OK = /^[A-Za-z0-9|_.:@+-]{1,160}$/;
-  const TROU = /\{\w+\}|\{\{\w+\}\}|\[à compléter/;
+  const TROU = /\{\w+\}|\{\{\w+\}\}|\[à compléter|\[to fill in/;   /* marqueur FR ou EN (langue de l'interface) */
   const TYPES = ['relance', 'rappel', 'avis', 'manuel'];
   const ETATS = ['en-cours', 'envoye', 'echec'];
   const NOM_TYPE = { relance: 'Relance', rappel: 'Rappel de rendez-vous', avis: 'Demande d’avis', manuel: 'Message' };
   const FEMININ = { relance: true, avis: true };      /* accord : « Relance envoyée », « Rappel de rendez-vous envoyé » */
-  const SUJET_DEFAUT = { relance: '', rappel: 'Votre rendez-vous', avis: 'Votre avis sur notre travail' };
+  /* Objets livrés en deux langues : un objet enregistré identique à l'un d'eux suit la langue de l'interface. */
+  const I18 = window.WKI18N || null;
+  const SUJETS_LIVRES = { rappel: { fr: 'Votre rendez-vous', en: 'Your appointment' }, avis: { fr: 'Votre avis sur notre travail', en: 'Your feedback on our work' } };
+  const sujetLivre = (v, k) => (I18 && I18.defaut ? I18.defaut(v, SUJETS_LIVRES[k], false) : v);
+  const EN = !!(I18 && I18.langue === 'en');
+  const SUJET_DEFAUT = { relance: '', rappel: SUJETS_LIVRES.rappel[EN ? 'en' : 'fr'], avis: SUJETS_LIVRES.avis[EN ? 'en' : 'fr'] };
   /* Ce que le serveur peut répondre, traduit pour l'utilisateur. */
   const RAISONS = {
     deja_envoye: 'déjà envoyé : ce message ne repart pas',
@@ -133,7 +138,7 @@
       expediteur: exp,
       nom: entete(o.nom, 80),
       signature: texte(o.signature, MAX_SIGNATURE).trim(),
-      sujets: { relance: entete(s.relance, MAX_SUJET), rappel: entete(s.rappel, MAX_SUJET), avis: entete(s.avis, MAX_SUJET) },
+      sujets: { relance: entete(s.relance, MAX_SUJET), rappel: sujetLivre(entete(s.rappel, MAX_SUJET), 'rappel'), avis: sujetLivre(entete(s.avis, MAX_SUJET), 'avis') },
       auto: { relances: a.relances === true, rappels: a.rappels === true, avis: a.avis === true, depuis: nb(a.depuis, 0, Date.now() + JOUR_MS, 0) },
       plafond: nb(o.plafond, PLAFOND_MIN, PLAFOND_MAX, PLAFOND_DEFAUT)
     };
