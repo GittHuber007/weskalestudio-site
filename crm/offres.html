@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>TopMove · Choisis ta formule</title>
+<meta name="description" content="Les formules d'abonnement au CRM TopMove : prix par mois, aucun compteur à l'usage.">
+<!--
+  PAGE DES OFFRES · à finir par Mehdi avant toute mise en ligne (étapes : serveur/crm-abonnement/A-FAIRE-PAR-MEHDI.md).
+  1. Liens de paiement Stripe en place (11/12/2026) : un par formule et par durée (data-liens : mois|6 mois|1 an).
+     Tant qu'un lien n'est pas remplacé, son bouton n'envoie nulle part : il affiche « Lien de paiement pas encore en place ».
+  2. Formules à 5 et 10 personnes : VISIBLES depuis le 09/12/2026 (data-equipe="oui"), travail à plusieurs en ligne.
+  Prix et contenu repris de .claude/agents/closer.md (offre CRM, 08/12/2026). Aucun autre chiffre ni promesse.
+-->
+<style>
+@font-face{font-family:"Inter Tight";src:url(assets/InterTight.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"JetBrains Mono";src:url(assets/JetBrainsMono.woff2) format("woff2");font-weight:100 800;font-display:swap}
+:root{--marque:#c8f751;--marque-texte:#0b0c0b;--noir:#000;--carte:#0b0c0b;--blanc:#fffff4;--sourd:#9aa396;--trait:rgba(255,255,255,.075);--trait2:rgba(255,255,255,.15);color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+body{background:radial-gradient(900px 520px at 50% -12%,color-mix(in srgb,var(--marque) 8%,transparent),transparent 62%),var(--noir);color:var(--blanc);font:400 15px/1.5 "Inter Tight",system-ui,sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh}
+a{color:inherit}
+.page{max-width:1080px;margin:0 auto;padding:28px 20px 64px}
+.tete{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:56px}
+.logo{font-weight:800;font-size:20px;letter-spacing:-.01em;text-decoration:none;display:inline-flex;align-items:center;gap:8px;min-height:44px}
+.logo small{font:500 10px "JetBrains Mono",monospace;letter-spacing:.14em;color:var(--marque)}
+.tete a.lien{color:var(--sourd);font-size:14px;text-decoration:none;padding:10px 4px;min-height:44px;display:inline-flex;align-items:center}
+.tete a.lien:hover{color:var(--blanc)}
+.mono{font:500 11px "JetBrains Mono",monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--sourd)}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.08;letter-spacing:-.02em;font-weight:700;margin:12px 0 14px}
+.chapeau{color:var(--sourd);max-width:620px;font-size:16px}
+.duree{display:inline-flex;gap:4px;margin-top:28px;padding:4px;border:1px solid var(--trait2);border-radius:12px}
+.duree button{min-height:40px;padding:0 16px;border:0;border-radius:9px;background:transparent;color:var(--sourd);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.duree button[aria-pressed="true"]{background:var(--marque);color:var(--marque-texte)}
+.formules{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin:40px 0 28px}
+body[data-equipe="non"] .formules{grid-template-columns:minmax(260px,420px)}
+body[data-equipe="non"] [data-formule-equipe]{display:none}
+.formule{background:linear-gradient(180deg,rgba(255,255,255,.028),transparent 40%),var(--carte);border:1px solid var(--trait2);border-radius:20px;padding:26px 24px 24px;display:flex;flex-direction:column;gap:14px}
+.formule h2{font-size:17px;font-weight:600;line-height:1.3}
+.prix{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.prix b{font-size:40px;font-weight:700;letter-spacing:-.02em;line-height:1}
+.prix span{color:var(--sourd);font-size:14px}
+.formule p{color:var(--sourd);font-size:14px}
+.btn{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:12px;background:var(--marque);color:var(--marque-texte);font-weight:700;font-size:15px;text-decoration:none;border:1px solid var(--marque);margin-top:auto;padding:10px 16px;text-align:center}
+.btn:hover{filter:brightness(1.06)}
+.btn:focus-visible,.tete a:focus-visible,.pied a:focus-visible{outline:2px solid var(--marque);outline-offset:3px}
+.avis{min-height:20px;font-size:13px;color:#ff6b5e}
+.conditions{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px 28px;border-top:1px solid var(--trait);padding-top:24px;margin-bottom:36px}
+.conditions div{font-size:14px;color:var(--sourd)}
+.conditions b{display:block;color:var(--blanc);font-weight:600;margin-bottom:2px}
+.important{border:1px solid var(--trait2);border-radius:14px;padding:14px 16px;font-size:14px;color:var(--blanc);margin-bottom:36px}
+.listes{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:28px;margin-bottom:40px}
+.listes h3{font-size:15px;font-weight:600;margin-bottom:10px}
+.listes ul{padding-left:18px;color:var(--sourd);font-size:14px;display:flex;flex-direction:column;gap:6px}
+.pied{border-top:1px solid var(--trait);padding-top:20px;display:flex;flex-wrap:wrap;gap:4px 22px;font-size:13px;color:var(--sourd)}
+.pied a{color:var(--sourd);min-height:44px;display:inline-flex;align-items:center}
+.pied a:hover{color:var(--blanc)}
+@media (max-width:600px){.tete{margin-bottom:36px}.page{padding:18px 16px 48px}.prix b{font-size:34px}}
+</style>
+</head>
+<body data-equipe="oui">
+<main class="page">
+  <header class="tete">
+    <a class="logo" href="./" aria-label="TopMove, retour à la connexion">TopMove<small>CRM</small></a>
+    <a class="lien" href="./">Déjà client : se connecter</a>
+  </header>
+
+  <p class="mono">Abonnement</p>
+  <h1>Choisis ta formule</h1>
+  <p class="chapeau">Prix par mois et par espace, hors taxes éventuellement dues dans ton pays. Aucun compteur à l’usage : ni au message, ni à la minute, ni à la fiche, ni au contact.</p>
+
+  <div class="duree" role="group" aria-label="Durée">
+    <button type="button" data-duree="0" aria-pressed="true">Au mois</button>
+    <button type="button" data-duree="1" aria-pressed="false">6 mois</button>
+    <button type="button" data-duree="2" aria-pressed="false">1 an</button>
+  </div>
+  <section class="formules" aria-label="Formules">
+    <article class="formule" data-formule="0">
+      <h2>1 personne</h2>
+      <div class="prix"><b>79,99&nbsp;€</b><span>par mois</span></div>
+      <p>Ou 69,99&nbsp;€ par mois sur 6 mois, 59,99&nbsp;€ par mois sur un an, payés en une fois.</p>
+      <p>Aucune invitation.</p>
+      <a class="btn" data-paiement href="https://buy.stripe.com/14AeV6bTPgHaehoeybcV203" data-liens="https://buy.stripe.com/14AeV6bTPgHaehoeybcV203|https://buy.stripe.com/14A4gscXT4YsgpwahVcV20d|https://buy.stripe.com/28EaEQ0b74Ysc9gahVcV20c" data-prix="79,99|69,99|59,99" data-total="|419,94|719,88">Choisir cette formule</a>
+      <p class="avis" role="status" aria-live="polite"></p>
+    </article>
+    <article class="formule" data-formule="5" data-formule-equipe>
+      <h2>Le titulaire + 5 personnes invitées dans le même espace</h2>
+      <div class="prix"><b>249,99&nbsp;€</b><span>par mois</span></div>
+      <p>Ou 229,99&nbsp;€ par mois sur 6 mois, 199,99&nbsp;€ par mois sur un an, payés en une fois.</p>
+      <p>Jusqu’à 5 invitations.</p>
+      <a class="btn" data-paiement href="https://buy.stripe.com/dRm5kw5vr1Mga18eybcV20b" data-liens="https://buy.stripe.com/dRm5kw5vr1Mga18eybcV20b|https://buy.stripe.com/14AdR2f61ez2eho9dRcV20a|https://buy.stripe.com/7sY6oAaPL9eIc9g1LpcV209" data-prix="249,99|229,99|199,99" data-total="|1 379,94|2 399,88">Choisir cette formule</a>
+      <p class="avis" role="status" aria-live="polite"></p>
+    </article>
+    <article class="formule" data-formule="10" data-formule-equipe>
+      <h2>Le titulaire + 10 personnes invitées dans le même espace</h2>
+      <div class="prix"><b>449,99&nbsp;€</b><span>par mois</span></div>
+      <p>Ou 409,99&nbsp;€ par mois sur 6 mois, 349,99&nbsp;€ par mois sur un an, payés en une fois.</p>
+      <p>Jusqu’à 10 invitations.</p>
+      <a class="btn" data-paiement href="https://buy.stripe.com/fZu28ke1X76A4GO1LpcV208" data-liens="https://buy.stripe.com/fZu28ke1X76A4GO1LpcV208|https://buy.stripe.com/5kQdR29LH0Ic1uC89NcV207|https://buy.stripe.com/4gM7sEaPLcqU7T02PtcV206" data-prix="449,99|409,99|349,99" data-total="|2 459,94|4 199,88">Choisir cette formule</a>
+      <p class="avis" role="status" aria-live="polite"></p>
+    </article>
+  </section>
+
+  <div class="conditions">
+    <div><b>1 mois, 6 mois ou un an</b>Renouvelé automatiquement, résiliable à tout moment avec effet à la fin de la période payée.</div>
+    <div><b>Tes données</b>Export complet à tout moment.</div>
+  </div>
+
+  <p class="important">Paie avec l’adresse e-mail que tu utiliseras pour te connecter : c’est elle qui ouvre ton accès, dès que le paiement passe.</p>
+
+  <section class="listes">
+    <div>
+      <h3>Compris</h3>
+      <ul>
+        <li>Un compte avec son espace de données séparé.</li>
+        <li>Le suivi commercial : pipelines, contacts, étapes, tâches, relances, agenda, appels, notes.</li>
+        <li>Les devis et les factures en PDF à ton en-tête.</li>
+        <li>Les contrats avec signature électronique simple, le catalogue, les automatisations.</li>
+        <li>Jusqu’à quarante champs sur mesure par fiche, l’import CSV et l’export complet.</li>
+        <li>Les statistiques et les objectifs, la boîte de réception, les notifications.</li>
+        <li>L’usage hors connexion, avec installation sur téléphone et ordinateur.</li>
+        <li>La page de réservation en ligne et le formulaire de contact, à partager ou à relier à ton site.</li>
+        <li>Dans les formules Équipe 5 et Équipe 10 : le travail à plusieurs dans le même espace, avec un rôle pour chacun (Patron, Commercial, Lecture seule).</li>
+        <li>L’aide intégrée, la mise en place, les mises à jour, et l’assistance par e-mail en français les jours ouvrés.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Non compris</h3>
+      <ul>
+        <li>L’envoi automatique des e-mails et des WhatsApp : le CRM écrit le message, tu l’envoies.</li>
+        <li>L’encaissement en ligne des factures.</li>
+        <li>Le travail à plusieurs dans la formule à une personne.</li>
+        <li>La synchronisation à double sens avec Google Agenda, Outlook ou iCloud.</li>
+        <li>La téléphonie.</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer class="pied">
+    <a href="conditions.html">Conditions d’abonnement</a>
+    <a href="confidentialite.html">Confidentialité</a>
+    <a href="./">Se connecter</a>
+  </footer>
+</main>
+<script>
+(function () {
+  'use strict';
+  /* Adresse transmise par l'écran du CRM (fragment #email=…, jamais envoyé à un serveur) : elle est
+     pré-remplie sur la page de paiement Stripe (paramètre prefilled_email), pour que l'accès s'ouvre
+     sur la bonne adresse. */
+  var email = '';
+  var m = /(?:^#|&)email=([^&]+)/.exec(location.hash);
+  if (m) { try { email = decodeURIComponent(m[1]).trim().toLowerCase(); } catch (e) { email = ''; } }
+  if (!/^[^@\s]{1,128}@[^@\s]{1,128}\.[A-Za-z]{2,24}$/.test(email)) email = '';
+  /* Durée choisie : prix par mois et lien Stripe de la durée (0 au mois, 1 six mois, 2 un an). */
+  function poserDuree(i) {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-duree]'), function (b) { b.setAttribute('aria-pressed', String(Number(b.getAttribute('data-duree')) === i)); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-paiement][data-liens]'), function (a) {
+      var h = a.getAttribute('data-liens').split('|')[i];
+      a.setAttribute('href', email ? h + '?prefilled_email=' + encodeURIComponent(email) : h);
+      var px = a.getAttribute('data-prix').split('|')[i], b = a.parentNode.querySelector('.prix b');
+      if (b) b.innerHTML = px + '&nbsp;€';
+      var tt = (a.getAttribute('data-total') || '').split('|')[i], sp = a.parentNode.querySelector('.prix span');
+      if (sp) sp.innerHTML = tt ? 'par mois, soit ' + tt.replace(' ', '&nbsp;') + '&nbsp;€ payés en une fois' : 'par mois';
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('[data-duree]'), function (b) {
+    b.addEventListener('click', function () { poserDuree(Number(b.getAttribute('data-duree'))); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-paiement]'), function (a) {
+    var h = a.getAttribute('href') || '';
+    if (/^https:\/\/buy\.stripe\.com\//.test(h)) {
+      if (email) a.setAttribute('href', h + (h.indexOf('?') < 0 ? '?' : '&') + 'prefilled_email=' + encodeURIComponent(email));
+      return;
+    }
+    /* Lien pas encore remplacé par Mehdi : le bouton n'emmène nulle part et le dit. */
+    a.addEventListener('click', function (e) {
+      e.preventDefault();
+      var p = a.parentNode.querySelector('.avis');
+      if (p) p.textContent = 'Lien de paiement pas encore en place. Réessaie bientôt.';
+    });
+  });
+  poserDuree(0);
+})();
+</script>
+</body></html>

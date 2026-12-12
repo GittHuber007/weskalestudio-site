@@ -780,6 +780,16 @@
           etat.donnees = fusion; etat.attente = true; etat.rev++; ecrireCache();
           if (window.Compte.surFusion) window.Compte.surFusion(fusion);
           etat.envoi = false; etat.conflits++;
+          /* Conflits sans fin (onglet rouvert avec une vieille copie, après un redémarrage par exemple) :
+             on arrête d'envoyer au lieu d'insister, et on demande de recharger. Le 11/12/2026, un onglet
+             rouvert seul a réessayé pendant six heures et a saturé la base. Rien n'est perdu : la fusion
+             est gardée dans la copie locale et repart au rechargement. */
+          if (etat.conflits > 8) {
+            clearTimeout(etat.timer); etat.timer = null; etat.bloque = true;
+            statut('Non enregistré : ton CRM a changé ailleurs. Recharge la page.', true);
+            if (window.toast) window.toast('Ton CRM a été modifié ailleurs (autre onglet ou appareil). Recharge la page pour reprendre : tes dernières modifications sont gardées sur cet appareil.');
+            return;
+          }
           if (etat.conflits > 3) { programmer(Math.min(30000, 1000 * etat.conflits)); return; }
           return envoyer();
         } catch (e2) { m = 'reseau'; }

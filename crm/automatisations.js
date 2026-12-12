@@ -34,6 +34,13 @@
   const S = (v, n) => String(v ?? '').trim().slice(0, n);
   const N = (v, min, max, def) => { const x = Math.round(Number(v)); return v !== '' && v != null && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : def; };
   const lib = (liste, k) => (liste.find(x => x[0] === k) || [k, k])[1];
+  /* Langue de l'interface (i18n.js) : une phrase composée est traduite EN ENTIER par son gabarit ({0}, {1}…),
+     jamais morceau par morceau. Les valeurs saisies (titres, tags, notes, noms) passent telles quelles ;
+     lbl() ne traduit qu'un libellé par défaut du CRM connu en entier (étape, titre de modèle). Sans i18n.js : français. */
+  const I18 = window.WKI18N || null;
+  const tr = (fr, ...v) => I18 && I18.f ? I18.f(fr, v) : fr.replace(/\{(\d+)\}/g, (x, k) => v[k] ?? '');
+  const lbl = s => I18 && I18.exact ? I18.exact(s) : s;
+  const ui = s => I18 && I18.langue === 'en' && I18.t ? I18.t(s) : s;
   /* Étapes réglables par espace : noms bruts (ETAPES contient des noms déjà échappés pour l'affichage). */
   const toutesEtapes = () => etapesDe((typeof D !== 'undefined' && D && D.reglages) || {}).toutes;
   const etapesVisibles = () => { const v = new Set(ETAPES.map(e => e[0])); return toutesEtapes().filter(e => v.has(e[0])); };
@@ -177,45 +184,51 @@
   }
 
   /* ---------- textes ---------- */
+  const libEtapeAff = k => lbl(libEtape(k));
   function declTexte(d) {
     switch (d.type) {
-      case 'etape': return "l'étape passe" + (d.vers ? ' à « ' + libEtape(d.vers) + ' »' : ' (vers toute étape)') + (d.depuis ? ' depuis « ' + libEtape(d.depuis) + ' »' : '');
-      case 'contact-cree': return 'un contact est ' + (d.origine === 'import' ? 'importé' : d.origine === 'manuel' ? 'créé à la main' : 'créé ou importé');
-      case 'tag': return d.tag ? 'le tag « ' + d.tag + ' » est ajouté' : 'un tag est ajouté';
-      case 'appel': return 'un appel est noté' + (d.issue ? ' avec le résultat « ' + lib(ISSUES, d.issue) + ' »' : '');
-      case 'rdv': return d.quoi ? 'un rendez-vous est ' + { fixe: 'fixé', tenu: 'tenu', manque: 'manqué' }[d.quoi] : 'un rendez-vous est fixé, tenu ou manqué';
-      case 'tache-faite': return 'une tâche' + (d.contient ? ' contenant « ' + d.contient + ' »' : '') + ' est terminée';
-      case 'inactif': return 'aucune activité depuis ' + d.jours + ' jours' + (d.etape ? ' à l’étape « ' + libEtape(d.etape) + ' »' : ' (étapes actives)');
-      case 'devis-expire': return 'un devis expire dans ' + d.jours + ' jours ou moins';
-      case 'hebergement': return "l'hébergement offert finit dans " + d.jours + ' jours ou moins';
-      case 'anniversaire': return d.jours ? d.jours + ' jours avant l’anniversaire de signature' : 'le jour de l’anniversaire de signature';
+      case 'etape': return d.vers && d.depuis ? tr("l'étape passe à « {0} » depuis « {1} »", libEtapeAff(d.vers), libEtapeAff(d.depuis))
+        : d.vers ? tr("l'étape passe à « {0} »", libEtapeAff(d.vers)) : d.depuis ? tr("l'étape passe (vers toute étape) depuis « {0} »", libEtapeAff(d.depuis)) : tr("l'étape passe (vers toute étape)");
+      case 'contact-cree': return tr(d.origine === 'import' ? 'un contact est importé' : d.origine === 'manuel' ? 'un contact est créé à la main' : 'un contact est créé ou importé');
+      case 'tag': return d.tag ? tr('le tag « {0} » est ajouté', d.tag) : tr('un tag est ajouté');
+      case 'appel': return d.issue ? tr('un appel est noté avec le résultat « {0} »', lbl(lib(ISSUES, d.issue))) : tr('un appel est noté');
+      case 'rdv': return tr(d.quoi ? 'un rendez-vous est ' + { fixe: 'fixé', tenu: 'tenu', manque: 'manqué' }[d.quoi] : 'un rendez-vous est fixé, tenu ou manqué');
+      case 'tache-faite': return d.contient ? tr('une tâche contenant « {0} » est terminée', d.contient) : tr('une tâche est terminée');
+      case 'inactif': return d.etape ? tr('aucune activité depuis {0} jours à l’étape « {1} »', d.jours, libEtapeAff(d.etape)) : tr('aucune activité depuis {0} jours (étapes actives)', d.jours);
+      case 'devis-expire': return tr('un devis expire dans {0} jours ou moins', d.jours);
+      case 'hebergement': return tr("l'hébergement offert finit dans {0} jours ou moins", d.jours);
+      case 'anniversaire': return d.jours ? tr('{0} jours avant l’anniversaire de signature', d.jours) : tr('le jour de l’anniversaire de signature');
     }
     return '';
   }
   function condTexte(k) {
-    const v = k.champ === 'etape' ? libEtape(k.valeur) : k.valeur;
-    if (k.champ === 'cle') return k.op === 'pas' ? "n'est pas un compte clé" : 'est un compte clé';
-    if (k.champ === 'valeur') return 'valeur ≥ ' + (Number(k.valeur) || 0);
-    if (k.champ === 'tag') return 'tag « ' + v + ' » ' + (k.op === 'pas' ? 'absent' : 'présent');
-    return lib(CHAMPS, k.champ).toLowerCase() + (k.op === 'pas' ? " n'est pas « " : ' est « ') + v + ' »';
+    const v = k.champ === 'etape' ? libEtapeAff(k.valeur) : k.valeur;
+    if (k.champ === 'cle') return tr(k.op === 'pas' ? "n'est pas un compte clé" : 'est un compte clé');
+    if (k.champ === 'valeur') return tr('valeur ≥ {0}', Number(k.valeur) || 0);
+    if (k.champ === 'tag') return tr(k.op === 'pas' ? 'tag « {0} » absent' : 'tag « {0} » présent', v);
+    return tr(k.op === 'pas' ? "{0} n'est pas « {1} »" : '{0} est « {1} »', lbl(lib(CHAMPS, k.champ)).toLowerCase(), v);
   }
-  const delaiTexte = a => a.unite === 'heures' ? 'dans ' + a.delai + ' h' : (a.delai ? 'J+' + a.delai : 'le jour même') + ' à ' + a.heure;
+  const delaiTexte = a => a.unite === 'heures' ? tr('dans {0} h', a.delai) : a.delai ? tr('J+{0} à {1}', a.delai, a.heure) : tr('le jour même à {0}', a.heure);
   function actTexte(a) {
     switch (a.type) {
-      case 'tache': return 'tâche « ' + (a.titre || '…') + ' » ' + delaiTexte(a) + (a.relance ? ' (relance)' : '');
-      case 'message': return 'tâche « ' + titreMessage(a) + ' » ' + delaiTexte(a) + (a.relance ? ' (relance)' : '');
-      case 'etape': return 'étape → « ' + libEtape(a.etape) + ' »';
-      case 'tag-ajout': return 'ajouter le tag « ' + a.tag + ' »';
-      case 'tag-retrait': return 'retirer le tag « ' + a.tag + ' »';
-      case 'note': return 'noter « ' + court(a.texte, 50) + ' »';
-      case 'cle': return 'marquer compte clé';
-      case 'relances': return 'série de relances (J+2, puis J+2 après la première, puis « Perdu ? »)';
-      case 'ia': return 'action IA (désactivée)';
+      case 'tache': return tr(a.relance ? 'tâche « {0} » {1} (relance)' : 'tâche « {0} » {1}', lbl(a.titre || '…'), delaiTexte(a));
+      case 'message': return tr(a.relance ? 'tâche « {0} » {1} (relance)' : 'tâche « {0} » {1}', titreMessageAff(a), delaiTexte(a));
+      case 'etape': return tr('étape → « {0} »', libEtapeAff(a.etape));
+      case 'tag-ajout': return tr('ajouter le tag « {0} »', a.tag);
+      case 'tag-retrait': return tr('retirer le tag « {0} »', a.tag);
+      case 'note': return tr('noter « {0} »', court(lbl(a.texte), 50));
+      case 'cle': return tr('marquer compte clé');
+      case 'relances': return tr('série de relances (J+2, puis J+2 après la première, puis « Perdu ? »)');
+      case 'ia': return tr('action IA (désactivée)');
     }
     return '';
   }
+  /* Titre de la tâche créée (donnée : toujours le texte de la règle) et son affichage dans l'interface. */
   const titreMessage = a => a.titre || (a.modele ? 'Préparer le message « ' + a.modele + ' »' : 'Choisir et préparer un message type');
-  const resume = r => 'Quand ' + declTexte(r.declencheur) + (r.conditions.length ? ' · si ' + r.conditions.map(condTexte).join(' et ') : '') + ' · alors ' + (r.actions.map(actTexte).join(', ') || 'rien');
+  const titreMessageAff = a => a.titre ? lbl(a.titre) : a.modele ? tr('Préparer le message « {0} »', a.modele) : tr('Choisir et préparer un message type');
+  const et = l => l.reduce((x, y) => tr('{0} et {1}', x, y));
+  const resume = r => r.conditions.length ? tr('Quand {0} · si {1} · alors {2}', declTexte(r.declencheur), et(r.conditions.map(condTexte)), r.actions.map(actTexte).join(', ') || tr('rien'))
+    : tr('Quand {0} · alors {1}', declTexte(r.declencheur), r.actions.map(actTexte).join(', ') || tr('rien'));
   function evtTexte(type, x) {
     switch (type) {
       case 'etape': return 'Étape : ' + libEtape(x.avant) + ' → ' + libEtape(x.apres);
@@ -305,12 +318,14 @@
       case 'tache': case 'message': {
         const titre = court(remplir(a.type === 'message' ? titreMessage(a) : a.titre, c), 140), ech = echeanceDe(a);
         const txt = 'tâche « ' + titre + ' » le ' + fmtHeure(ech) + (a.relance ? ' (relance)' : '');
+        /* aff : la même ligne pour l'écran (simulation), dans la langue de l'interface ; txt reste celui du journal. */
+        const aff = tr(a.relance ? 'tâche « {0} » le {1} (relance)' : 'tâche « {0} » le {1}', court(remplir(a.type === 'message' ? titreMessageAff(a) : lbl(a.titre), c), 140), fmtHeure(ech));
         const g = (a.relance || a.type === 'message') && bloque(c);
-        if (g) return { txt, ok: false, raison: g };
-        if (!titre) return { txt, ok: false, raison: 'titre vide' };
+        if (g) return { txt, aff, ok: false, raison: g };
+        if (!titre) return { txt, aff, ok: false, raison: 'titre vide' };
         /* La règle repart pour le même fait (heure du rendez-vous corrigée, tag retapé…) : pas de 2e tâche identique ouverte. */
-        if (D.taches.some(t => t.regle === r.id && t.contact === c.id && !t.fait && t.titre === titre)) return { txt, ok: false, raison: 'la même tâche de cette règle est déjà ouverte' };
-        if (a.relance) { const rb = relanceBloquee(r, c, ech, virtuels); if (rb) return { txt, ok: false, raison: rb }; virtuels.push(ech); }
+        if (D.taches.some(t => t.regle === r.id && t.contact === c.id && !t.fait && t.titre === titre)) return { txt, aff, ok: false, raison: 'la même tâche de cette règle est déjà ouverte' };
+        if (a.relance) { const rb = relanceBloquee(r, c, ech, virtuels); if (rb) return { txt, aff, ok: false, raison: rb }; virtuels.push(ech); }
         if (!sim) {
           const t = { id: uid(), contact: c.id, titre, echeance: ech, fait: false, cree: Date.now(), regle: r.id };
           if (a.relance) { t.relance = true; t.etapeRelance = c.etape; }
@@ -318,7 +333,7 @@
           D.taches.push(t); if (a.relance) virtuels.pop();
           journal(c.id, 'tache', nom + titre + ' (' + fmtDate(ech) + ')', true);
         }
-        return { txt, ok: true };
+        return { txt, aff, ok: true };
       }
       case 'etape': {
         const txt = 'étape → « ' + libEtape(a.etape) + ' »';
@@ -939,7 +954,7 @@
     TEST = source;
     const rs = D.automatisations;
     $('#modale').innerHTML = `<h2>Tester sur un contact</h2><p class="vide" style="padding:0 0 4px">Simulation : rien n’est écrit, aucune tâche n’est créée.</p><div class="champs" style="margin-top:6px">
-      ${source === 'brouillon' ? `<p><b>${esc(B.nom || 'Règle sans nom')}</b> <span class="tag">brouillon</span></p>` : lab('Règle', `<select class="champ" data-au-sim-regle>${rs.map(r => `<option value="${esc(r.id)}" ${r.id === source ? 'selected' : ''}>${esc(r.nom)}${r.active ? '' : ' (désactivée)'}</option>`).join('')}</select>`)}
+      ${source === 'brouillon' ? `<p><b>${esc(B.nom || 'Règle sans nom')}</b> <span class="tag">brouillon</span></p>` : lab('Règle', `<select class="champ" data-au-sim-regle>${rs.map(r => `<option value="${esc(r.id)}" ${r.id === source ? 'selected' : ''}>${esc(r.active ? r.nom : tr('{0} (désactivée)', lbl(r.nom)))}</option>`).join('')}</select>`)}
       ${lab('Contact', `<input class="champ" list="au-contacts" data-au-sim-contact placeholder="Nom de l'entreprise" autocomplete="off"><datalist id="au-contacts">${D.contacts.slice(0, 2000).map(c => `<option value="${esc(nomContact(c))}">`).join('')}</datalist>`)}</div>
       <div data-au-resultat class="auto-sim"></div>
       <div class="actions"><button class="btn" data-fermer>Fermer</button><button class="btn btn--lime" data-au-simuler>Simuler</button></div>`;
@@ -954,7 +969,7 @@
     const s = simuler(r, c), li = (ok, txt) => `<li class="${ok ? 'auto-oui' : 'auto-non'}">${ok ? '✓' : '✗'} ${esc(txt)}</li>`;
     zone.innerHTML = `<p class="mono">Quand</p><ul>${li(s.decl.ok, declTexte(r.declencheur))}<li class="auto-info">${esc(s.decl.txt)}</li></ul>
       <p class="mono">Si</p><ul>${s.conds.map(x => li(x.ok, x.txt)).join('') || '<li class="auto-info">Aucune condition</li>'}</ul>
-      <p class="mono">Alors</p><ul>${!s.conditions ? '<li class="auto-non">✗ Aucune action : conditions non remplies</li>' : s.actions.map(x => li(x.ok, x.txt + (x.ok ? '' : ' — bloquée : ' + x.raison))).join('')}</ul>
+      <p class="mono">Alors</p><ul>${!s.conditions ? '<li class="auto-non">✗ Aucune action : conditions non remplies</li>' : s.actions.map(x => li(x.ok, x.ok ? (x.aff || ui(x.txt)) : tr('{0} — bloquée : {1}', x.aff || ui(x.txt), ui(x.raison)))).join('')}</ul>
       ${r.actions.some(a => a.type === 'etape' || a.type === 'tag-ajout') ? '<p class="vide" style="padding:4px 0 0">Les règles qui se déclencheraient en chaîne ne sont pas simulées.</p>' : ''}
       ${s.active || TEST === 'brouillon' ? '' : '<p class="vide" style="padding:4px 0 0">Cette règle est désactivée : rien ne se passera tant qu’elle n’est pas activée.</p>'}`;
   }
@@ -990,7 +1005,7 @@
     else if (ds.auTesterBrouillon !== undefined) modaleTest('brouillon');
     else if (ds.auTester !== undefined) { if (!D.automatisations.length) { toast('Aucune règle à tester'); return; } modaleTest(ds.auTester || D.automatisations[0].id); }
     else if (ds.auSimuler !== undefined) lancerSimulation();
-    else if (ds.auDupliquer) { const r = regle(ds.auDupliquer); if (!r) return; const c = propre({ ...JSON.parse(JSON.stringify(r)), id: nouvelId(), nom: court(r.nom + ' (copie)', 80), active: false, creeLe: Date.now() }); delete c.modele;
+    else if (ds.auDupliquer) { const r = regle(ds.auDupliquer); if (!r) return; const c = propre({ ...JSON.parse(JSON.stringify(r)), id: nouvelId(), nom: court(tr('{0} (copie)', lbl(r.nom)), 80), active: false, creeLe: Date.now() }); delete c.modele;
       D.automatisations.splice(D.automatisations.indexOf(r) + 1, 0, c); journaliser(c, null, 'Réglage', 'ok', 'Règle dupliquée (désactivée)'); sauver(); toast('Copie créée, désactivée'); route(); }
     else if (ds.auSuppr) { const r = regle(ds.auSuppr); if (!r || !confirm('Supprimer la règle « ' + r.nom + ' » ?\nLes tâches déjà créées restent. Cette suppression ne s’annule pas.')) return;
       D.automatisations = D.automatisations.filter(x => x.id !== r.id); D.automatisationsFaites = D.automatisationsFaites.filter(f => f.id.split('|')[0] !== r.id);

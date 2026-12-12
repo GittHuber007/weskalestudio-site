@@ -42,6 +42,22 @@
 .ai-rien { padding: 18px 0; }
 .ai-pied { padding: 6px 0 24px; }
 
+/* ---------- vidéos de prise en main (aide.js, htmlVideos) ---------- */
+.ai-videos { margin-bottom: 16px; }
+.ai-videos h2 { margin-bottom: 4px; }
+.ai-videos__intro { margin: 0 0 14px; color: var(--sourd, #8a8a8a); font-size: 13.5px; line-height: 1.55; max-width: 70ch; }
+.ai-videos__grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 14px; }
+.ai-video { margin: 0; min-width: 0; }
+.ai-video video {
+  display: block; width: 100%; aspect-ratio: 16 / 9; height: auto;
+  background: #000; border: 1px solid var(--trait, rgba(255,255,255,.075)); border-radius: 10px;
+}
+.ai-video figcaption { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; }
+.ai-video__t { font-size: 14px; font-weight: 700; line-height: 1.35; }
+.ai-video__s { color: var(--sourd, #8a8a8a); font-size: 13px; line-height: 1.5; }
+.ai-video__m { margin-top: 2px; }
+.ai-video.ai-sujet--vise { outline-offset: 4px; border-radius: 10px; }
+
 /* ---------- visite guidée ---------- */
 .ai-visite { position: fixed; inset: 0; z-index: 90; }
 /* Le voile ne sert qu'à bloquer les clics : c'est l'ombre de l'anneau qui noircit tout sauf la cible. */

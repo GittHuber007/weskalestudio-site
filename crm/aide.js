@@ -259,6 +259,35 @@
       'Les contacts désinscrits sont exclus.'] }
   };
 
+  /* ---------- vidéos de prise en main ---------- */
+  /* Trois vidéos (videos/), titres tirés des scripts registre/pub-crm/demo/script-demo-v4-video-1..3.md.
+     Lecteur preload="none" + affiche : rien n'est téléchargé tant qu'on ne clique pas sur Lecture, et elles ne sont
+     dans le DOM que sur la page Aide. Jamais de lecture automatique. sw.js les laisse passer sans les mettre en cache.
+     Bilingue : le lecteur prend la langue de l'interface (WKI18N.langue). Une version anglaise s'ajoute en déposant
+     videos/topmove-video-N-en.mp4 (+ affiche topmove-video-N-en.jpg) puis en passant `en: true` ci-dessous ; tant
+     qu'elle manque, l'interface anglaise lit la version française. Les textes sont traduits par i18n (complements.tsv). */
+  const VIDEOS = [
+    { n: 1, duree: '3:17', en: false, titre: 'Votre journée et vos clients', sections: 'Tableau, Pipeline, Contacts et fiche client, Tâches, Aujourd’hui' },
+    { n: 2, duree: '3:12', en: false, titre: 'Messages, prospection, devis et agenda', sections: 'Boîte, À contacter, Devis, Agenda' },
+    { n: 3, duree: '3:43', en: false, titre: 'Appels, suivi, automatisations et chiffres', sections: 'Appels, Suivi, Automatisations, Analytics, TopMove sur le téléphone' }
+  ];
+  /* Page de l'app → vidéo qui la montre (Réglages n'est dans aucune). */
+  const VIDEO_DE_PAGE = { tableau: 1, pipeline: 1, contacts: 1, contact: 1, taches: 1,
+    boite: 2, prospection: 2, devis: 2, agenda: 2, appels: 3, suivi: 3, automatisations: 3, analytics: 3 };
+  /* Langue du fichier lu : celle de l'interface si la version existe, sinon le français. */
+  const langueVideo = v => (window.WKI18N && window.WKI18N.langue === 'en' && v.en) ? 'en' : 'fr';
+  const fichierVideo = (v, ext) => 'videos/topmove-video-' + v.n + '-' + langueVideo(v) + '.' + ext;
+  function htmlVideos() {
+    return '<section class="bloc ai-videos" id="aide-videos" data-aide-videos>' +
+      '<h2>Vidéos de prise en main</h2><p class="ai-videos__intro">Trois vidéos de 3 à 4 minutes qui passent chaque section du menu, dans l’ordre, sur un espace de démonstration.</p>' +
+      '<div class="ai-videos__grille">' + VIDEOS.map(v =>
+        '<figure class="ai-video" id="aide-video-' + v.n + '">' +
+          '<video controls preload="none" playsinline lang="' + langueVideo(v) + '" poster="' + fichierVideo(v, 'jpg') + '" src="' + fichierVideo(v, 'mp4') + '" aria-label="' + esc(v.titre) + '"></video>' +
+          '<figcaption><b class="ai-video__t"><span>Vidéo ' + v.n + '</span> · <span>' + v.titre + '</span></b>' +
+          '<span class="ai-video__s">' + v.sections + '</span>' +
+          '<span class="mono ai-video__m" translate="no">' + v.duree + '</span></figcaption></figure>').join('') + '</div></section>';
+  }
+
   /* ---------- la visite guidée ---------- */
   /* Chaque étape désigne un élément qui existe vraiment sur le Tableau d'un espace vide. */
   const VISITE = [
@@ -275,7 +304,7 @@
   ];
 
   /* ---------- état du module ---------- */
-  const A = { q: '', visite: -1 };   /* visite : -1 = éteinte, sinon l'index de l'étape */
+  const A = { q: '', visite: -1, videos: null, surAide: false };   /* visite : -1 = éteinte, sinon l'index de l'étape ; videos : bloc vidéos affiché */
 
   /* ---------- nos données : validées ici, nettoyerReglages() d'app.js ne les connaît pas ---------- */
   function reglagesOk() {
@@ -336,7 +365,9 @@
       '<div class="actions"><button type="button" class="btn" data-aide-visite-debut>Revoir la visite guidée</button></div></div>' +
       '<div class="ai-chercher"><input class="champ" type="search" data-aide-q value="' + esc(A.q) + '" placeholder="Chercher dans l’aide : devis, relance, sauvegarde…" aria-label="Chercher dans l’aide">' +
       '<p class="mono ai-compte" data-aide-compte></p></div>' +
-      '<div class="ai-sommaire">' + SUJETS.map(s => '<a class="btn btn--petit" href="#/aide" data-aide-vers="' + s.id + '">' + s.titre + '</a>').join('') + '</div>' +
+      '<div class="ai-sommaire"><a class="btn btn--petit btn--lime" href="#/aide" data-aide-vers="videos">Vidéos de prise en main</a>' +
+      SUJETS.map(s => '<a class="btn btn--petit" href="#/aide" data-aide-vers="' + s.id + '">' + s.titre + '</a>').join('') + '</div>' +
+      htmlVideos() +
       '<div data-aide-liste>' + SUJETS.map(s => '<section class="bloc ai-sujet" id="aide-' + s.id + '" data-ai-sujet="' + s.id + '"><h2>' + s.titre + '</h2>' +
         '<div class="ai-reps">' + s.reps.map((r, i) => htmlRep(s.id, i, r)).join('') + '</div></section>').join('') +
       '<p class="vide ai-rien" data-aide-rien hidden>Aucune réponse ne contient ces mots. Essaie un seul mot : devis, relance, import, sauvegarde, équipe.</p></div>' +
@@ -344,7 +375,12 @@
   }
   function rendre() {
     const v = sel('#vue'); if (!v) return;
+    /* Nouveau rendu de la page Aide (fusion venue d'un autre appareil…) : le bloc vidéos déjà affiché est
+       remis tel quel, dans la même tâche, pour qu'une vidéo en cours ne s'arrête pas. */
+    const garde = A.surAide && A.videos ? A.videos : null;
     v.innerHTML = htmlPage();
+    if (garde) { const neuf = sel('[data-aide-videos]', v); if (neuf && neuf !== garde) neuf.replaceWith(garde); }
+    A.videos = sel('[data-aide-videos]', v); A.surAide = true;
     /* La vue « aide » est inconnue d'app.js : il a enlevé la marque à tous les liens, on la remet. */
     document.querySelectorAll('.nav__liens a').forEach(a => {
       const on = a.dataset.r === 'aide';
@@ -373,6 +409,7 @@
       vus += n;
     });
     const rien = sel('[data-aide-rien]', zone); if (rien) rien.hidden = !!vus;
+    const vid = sel('[data-aide-videos]'); if (vid) vid.hidden = !!q;   /* pendant une recherche, seules les réponses restent */
     const cpt = sel('[data-aide-compte]');
     if (cpt) cpt.textContent = q ? (vus + ' réponse' + (vus > 1 ? 's' : '') + ' sur « ' + A.q.trim() + ' »') : '';
   }
@@ -398,6 +435,7 @@
       '<p class="ai-panneau__t">' + p.texte + '</p>' +
       '<ul class="ai-panneau__l">' + p.points.map(x => '<li>' + x + '</li>').join('') + '</ul>' +
       '<div class="actions">' +
+      (VIDEO_DE_PAGE[vue] ? '<a class="btn" href="#/aide" data-fermer data-aide-vers="video-' + VIDEO_DE_PAGE[vue] + '">Voir la vidéo de cette page</a>' : '') +
       (s ? '<a class="btn" href="#/aide" data-fermer data-aide-vers="' + s.id + '">' + s.titre + '</a>' : '') +
       '<a class="btn" href="#/aide" data-fermer>Toute l’aide</a>' +
       '<button type="button" class="btn btn--lime" data-fermer>Fermer</button></div>';
@@ -523,6 +561,12 @@
   document.addEventListener('keydown', ev => {
     if (ev.key === 'Escape' && A.visite >= 0) { ecrireVisite('passee'); fermerVisite(); }
   });
+  /* Une seule vidéo à la fois : lancer l'une met les autres en pause (play ne remonte pas : écoute en capture). */
+  document.addEventListener('play', ev => {
+    const t = ev.target;
+    if (!t || t.tagName !== 'VIDEO' || !t.closest('[data-aide-videos]')) return;
+    document.querySelectorAll('[data-aide-videos] video').forEach(x => { if (x !== t && !x.paused) x.pause(); });
+  }, true);
   window.addEventListener('resize', replacer);
   window.addEventListener('scroll', replacer, { passive: true });
 
@@ -534,6 +578,7 @@
     if (typeof D === 'undefined' || !D) return;
     reparer();
     if (monHash()) { rendre(); if (A.visite >= 0) fermerVisite(); return; }
+    A.surAide = false; A.videos = null;   /* page quittée : le lecteur retiré s'arrête, on ne le garde pas */
     injecterBouton(vue);
     injecterProposition(vue);
     if (A.visite >= 0) dessinerVisite();
@@ -546,6 +591,7 @@
   window.Aide = {
     sujets: () => SUJETS.map(s => ({ id: s.id, titre: s.titre, reps: s.reps.length })),
     pages: () => Object.keys(PAGES),
+    videos: () => VIDEOS.map(v => ({ n: v.n, src: fichierVideo(v, 'mp4'), poster: fichierVideo(v, 'jpg'), langue: langueVideo(v), duree: v.duree, titre: v.titre })),
     liens: () => [...new Set(SUJETS.flatMap(s => s.reps.flatMap(r => r.l.map(x => x[0]))))],
     visite: () => VISITE.map(v => v.cible),
     etat: () => ({ q: A.q, visite: A.visite, memoire: etatAide() }),

@@ -27,6 +27,12 @@
   var LANGUE = lue() || parDefaut();
   var EN = LANGUE === 'en' && !!window.WK_I18N_EN;
   var I = window.WKI18N = { langue: EN ? 'en' : 'fr', parDefaut: parDefaut, cle: CLE };
+  /* Gabarit composé par un module : I.f('tâche « {0} » {1}', [titre, delai]). FR : le gabarit est rempli tel quel ;
+     EN : remplacé d'abord par sa traduction (entrée {0}/{1} du dictionnaire). Les valeurs passent sans traduction
+     (données). I.exact(s) : traduction d'un libellé ENTIER s'il est au dictionnaire (libellés par défaut), sinon s. */
+  function remplir(g, v) { v = v || []; return String(g).replace(/\{(\d+)\}/g, function (x, k) { return v[k] !== undefined && v[k] !== null ? String(v[k]) : ''; }); }
+  I.f = function (fr, v) { return remplir(fr, v); };
+  I.exact = function (s) { return s; };
   I.choisir = function (l) {
     if (l !== 'fr' && l !== 'en') return;
     try { localStorage.setItem(CLE, l); } catch (e) {}
@@ -79,7 +85,7 @@
   function norm(s) { return s.replace(RE_ESP, ' ').replace(/’/g, "'").trim(); }
 
   /* ---------- dictionnaire exact et motifs ---------- */
-  var EXACT = new Map();
+  var EXACT = new Map(), GABARITS = new Map();
   var MOTIFS_PRE = new Map(), MOTIFS_SUF = new Map(), MOTIFS_MIL = [];
   function seau(m, k, x) { var l = m.get(k); if (!l) m.set(k, l = []); l.push(x); }
   DICO.e.forEach(function (p) {
@@ -91,14 +97,18 @@
       if (m && m[1] && !EXACT.has(m[1])) EXACT.set(m[1], en.replace(/\s*[·:—–]\s*$/, ''));
       return;
     }
+    GABARITS.set(fr, en);
     var lits = fr.split(/\{\d+\}/), trous = (fr.match(/\{\d+\}/g) || []).map(function (t) { return +t.slice(1, -1); });
     var lettres = lits.join('').replace(/[^A-Za-zÀ-ÿœ]/g, '').length;
     if (lettres < 1 || lits.join('').replace(/\s/g, '').length < 3) return;   /* « {0} · {1} » : trop général */
     /* espaces souples autour des trous : un trou vide ou rendu dans une autre balise laisse le reste reconnaissable */
     var re = '^\\s*';
     for (var q = 0; q < lits.length; q++) {
-      re += lits[q].trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
-      if (q < lits.length - 1) re += /[A-Za-zÀ-ÿ]$/.test(lits[q]) ? '([a-zà-ÿ]{0,3})\\s*' : '\\s*([\\s\\S]*?)\\s*';   /* « contact{1} » : accord seulement (s, e, es, x) */
+      var lt = lits[q].trim();
+      /* « {0} lien{1} » : « lien » commence un mot. Sans cette borne, « Client » se lisait « C » + « lien » + « t » (« C linkt »). */
+      if (q > 0 && /^\s/.test(lits[q]) && /^[A-Za-zÀ-ÿ]/.test(lt)) re += '(?<![A-Za-zÀ-ÿ])';
+      re += lt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
+      if (q < lits.length - 1) re += /[A-Za-zÀ-ÿ]$/.test(lits[q]) ? '([a-zà-ÿ]{0,3})\\s*' : (/[A-Za-zÀ-ÿ]\s$/.test(lits[q]) ? '(?![A-Za-zÀ-ÿ])' : '') + '\\s*([\\s\\S]*?)\\s*';   /* « contact{1} » : accord seulement (s, e, es, x) */
     }
     re += '\\s*$';
     var mo = { re: new RegExp(re), trous: trous, en: en, poids: lettres };
@@ -136,17 +146,26 @@
   }
 
   /* ---------- données de l'espace : jamais traduites ---------- */
-  var DATA = new Set(), dataSale = true, dataD = null, dataQuand = 0;
-  var SANS_DONNEE = { evenements: 1, journal: 1, automatisations: 1, automatisationsFaites: 1, id: 1, cle: 1, etape: 1, source: 1, pays: 1, devise: 1, statut: 1, type: 1, role: 1, canal: 1, origine: 1, metier: 1, lieu: 1 };
+  var DATA = new Set(), LIBRES = new Set(), dataSale = true, dataD = null, dataQuand = 0;
+  var SANS_DONNEE = { evenements: 1, journal: 1, automatisations: 1, automatisationsFaites: 1, automatisationsLog: 1, id: 1, cle: 1, etape: 1, source: 1, pays: 1, devise: 1, statut: 1, type: 1, role: 1, canal: 1, origine: 1, metier: 1, lieu: 1 };
   var dataVersion = 0;
   function lireD() { try { return typeof D !== 'undefined' ? D : null; } catch (e) { return null; } }   /* D : variable globale de app.js */
   function rafraichirData() {
     var d = lireD(), maintenant = Date.now();
     if (!dataSale && d === dataD && maintenant - dataQuand < 5000) return;
     dataSale = false; dataD = d; dataQuand = maintenant;
-    var avant = DATA;
-    DATA = new Set();
+    var avant = DATA, avantL = LIBRES.size;
+    DATA = new Set(); LIBRES = new Set();
     if (!d) return;
+    /* Règles d'automatisation : leurs noms, titres et notes ne sont pas protégés (les libellés par défaut se
+       traduisent), mais un texte libre en français dans un trou de motif reste accepté tel quel. */
+    (Array.isArray(d.automatisations) ? d.automatisations : []).forEach(function (r) {
+      if (!r || typeof r !== 'object') return;
+      libre(r.nom);
+      (Array.isArray(r.actions) ? r.actions : []).forEach(function (a) { if (a) { libre(a.titre); libre(a.texte); libre(a.tag); libre(a.modele); } });
+      (Array.isArray(r.conditions) ? r.conditions : []).forEach(function (k) { if (k) libre(k.valeur); });
+      if (r.declencheur) { libre(r.declencheur.tag); libre(r.declencheur.contient); }
+    });
     var pile = [d], vus = 0;
     while (pile.length && vus < 400000) {
       var o = pile.pop(); vus++;
@@ -158,7 +177,7 @@
         if (typeof v === 'string') ajoutData(v); else if (v && typeof v === 'object') pile.push(v);
       }
     }
-    var change = avant.size !== DATA.size;
+    var change = avant.size !== DATA.size || avantL !== LIBRES.size;
     if (!change) DATA.forEach(function (x) { if (!avant.has(x)) change = true; });
     if (change) { dataVersion++; CACHE.clear(); }
   }
@@ -169,7 +188,18 @@
     if (s.length < 2 || s.length > 200) return;
     var n = RE_A_NORMER.test(s) ? norm(s) : s;
     if (EXACT.has(n) && !VOCAB.has(n)) DATA.add(n);
+    else if (RE_FR.test(n)) LIBRES.add(n);   /* texte saisi en français : accepté dans un trou de motif */
   }
+  /* Trou de motif resté en français : accepté s'il s'agit d'un texte saisi (éventuellement suivi d'une date
+     entre parenthèses : « Accueil Acme : planifier l’appel (Dec 11) »). */
+  var RE_PAREN_FIN = /^(.*?)\s*\([^()]*\)$/;
+  function saisi(b) {
+    var n = norm(b);
+    if (DATA.has(n) || LIBRES.has(n)) return true;
+    var m = RE_PAREN_FIN.exec(n);
+    return !!(m && m[1] && (DATA.has(m[1]) || LIBRES.has(m[1])));
+  }
+  function libre(s) { if (typeof s === 'string' && s.length > 1 && s.length <= 200) { var n = norm(s); if (n && !EXACT.has(n)) LIBRES.add(n); } }
   I.donneesProtegees = function () { rafraichirData(); return DATA.size; };
 
   /* ---------- traduction d'un texte ---------- */
@@ -188,7 +218,7 @@
       for (var j = 0; j < mo.trous.length && !rate; j++) {
         var brut = m[j + 1], v = morceau(brut, prof + 1);
         /* un trou resté en français (et qui n'est pas une donnée) : ce motif ne convient pas, on n'écrit pas un mélange */
-        if (v === brut && brut.length > 3 && RE_FR.test(brut) && !DATA.has(norm(brut))) rate = true;
+        if (v === brut && brut.length > 3 && RE_FR.test(brut) && !saisi(brut)) rate = true;
         val[mo.trous[j]] = v;
       }
       if (rate) continue;
@@ -278,6 +308,8 @@
     return s.split('\n').map(function (l) { var t = T(l); return t === null ? l : t; }).join('\n');
   }
   I.t = function (s) { rafraichirData(); var t = T(String(s)); return t === null ? String(s) : t; };
+  I.f = function (fr, v) { var en = GABARITS.get(norm(String(fr))); if (en === undefined) { en = EXACT.get(norm(String(fr))); } return remplir(en !== undefined ? en : fr, v); };
+  I.exact = function (s) { if (typeof s !== 'string' || !s) return s; rafraichirData(); var n = norm(s); if (DATA.has(n)) return s; var e = EXACT.get(n); return e !== undefined ? e : s; };
 
   /* ---------- confirm / alert / prompt ---------- */
   var conf0 = window.confirm, alert0 = window.alert, prompt0 = window.prompt;
@@ -378,11 +410,13 @@
     var c = n.classList;
     return c.length > 0 && (c.contains('dv-pages') || c.contains('ct-pages') || c.contains('wk-i18n-non'));
   }
-  var FILTRE = { acceptNode: function (n) { return n.nodeType === 1 && exclEl(n) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT; } };
+  /* Une zone de saisie (textarea) garde son contenu tel quel, mais son texte d'aide (placeholder, title, aria-label) se traduit. */
+  function aideSaisie(el) { if (el && el.nodeName === 'TEXTAREA' && el.isConnected && !(el.parentElement && exclu(el.parentElement))) attributs(el); }
+  var FILTRE = { acceptNode: function (n) { if (n.nodeType === 1 && n.nodeName === 'TEXTAREA') { aideSaisie(n); return NodeFilter.FILTER_REJECT; } return n.nodeType === 1 && exclEl(n) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT; } };
   function arbre(racine) {
     if (racine.nodeType === 3) { if (!exclu(racine.parentElement)) texte(racine); return; }
     if (racine.nodeType !== 1 && racine.nodeType !== 9 && racine.nodeType !== 11) return;
-    if (racine.nodeType === 1) { if (exclu(racine)) return; attributs(racine); }
+    if (racine.nodeType === 1) { if (exclu(racine)) { aideSaisie(racine); return; } attributs(racine); }
     var w = document.createTreeWalker(racine, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, FILTRE), x;
     while ((x = w.nextNode())) { if (x.nodeType === 3) texte(x); else attributs(x); }
   }
@@ -406,7 +440,7 @@
       var r = recs[i];
       if (r.type === 'childList') { for (var j = 0; j < r.addedNodes.length; j++) { var a = r.addedNodes[j]; if (!vus.has(a) && a.isConnected) { vus.add(a); arbre(a); } } }
       else if (r.type === 'characterData') { if (!vus.has(r.target) && r.target.isConnected && !exclu(r.target.parentElement)) texte(r.target); }
-      else if (r.type === 'attributes') { var el = r.target; if (el.isConnected && !exclu(el)) { if (r.attributeName === 'value') { if (el.nodeName === 'INPUT' && BOUTONS[(el.type || '').toLowerCase()]) attribut(el, 'value'); } else attribut(el, r.attributeName); } }
+      else if (r.type === 'attributes') { var el = r.target; if (el.nodeName === 'TEXTAREA' && r.attributeName !== 'value') aideSaisie(el); else if (el.isConnected && !exclu(el)) { if (r.attributeName === 'value') { if (el.nodeName === 'INPUT' && BOUTONS[(el.type || '').toLowerCase()]) attribut(el, 'value'); } else attribut(el, r.attributeName); } }
     }
   }
   /* sauver() (app.js) : une donnée vient de changer → la liste des textes protégés sera relue */

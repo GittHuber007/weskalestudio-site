@@ -79,10 +79,10 @@
     'Launch: The website goes live on your domain once the balance is paid.',
     'Cancellation: If you cancel after placing the order, the deposit is refunded or kept depending on the progress of the work, after we discuss it together.'
   ].join('\n');
-  /* Valeurs du modèle Weskale (devis-modele.pdf, 01/11). Aucun numéro d'identification fiscale ici. */
-  const DEFAUT_WESKALE = {
-    nom: 'Weskale Studio', societe: 'M Holding Investments LLC', adresse: '30 N Gould St Ste N\nSheridan, WY 82801, USA',
-    email: 'contact@weskalestudio.com', telephone: '', site: 'weskalestudio.com', logo: LOGO_DEFAUT, ruban: true,
+  /* Valeurs d'exemple d'une agence fictive (aucune entreprise réelle), à remplacer par le client dans Réglages. */
+  const DEFAUT_EXEMPLE = {
+    nom: 'Agence Exemple', societe: 'Agence Exemple SARL', adresse: '14 rue des Lilas\n69003 Lyon, France',
+    email: 'contact@votre-agence.exemple', telephone: '', site: 'votre-agence.exemple', logo: '', ruban: true,
     paiement: 'Chaque paiement se fait par un lien de paiement sécurisé que nous vous envoyons.',
     paiementEn: 'Each payment is made through a secure payment link that we send you.',
     mentions: '', conditions: COND_FR, conditionsEn: COND_EN
@@ -101,7 +101,7 @@
   function emetteur() {
     const r = D.reglages && typeof D.reglages === 'object' ? D.reglages.emetteur : null;
     if (r && typeof r === 'object') return normEmetteur(r);
-    return estProprio() ? { ...DEFAUT_WESKALE } : { ...VIDE_EMETTEUR };
+    return estProprio() ? { ...DEFAUT_EXEMPLE } : { ...VIDE_EMETTEUR };
   }
   /* EIN américain (deux chiffres, tiret, sept chiffres) ou le mot « EIN » : jamais sur un document du propriétaire
      (règle de Mehdi). Le format reste bloqué partout, SAUF quand c'est visiblement un numéro de téléphone :
@@ -574,14 +574,32 @@
   const inp = (f, v, extra = '') => '<input class="champ" data-f="' + f + '" value="' + esc(v) + '" ' + extra + '>';
   const zone = (f, v, extra = '') => '<textarea class="champ" data-f="' + f + '" ' + extra + '>' + esc(v) + '</textarea>';
   const sel = (f, opts, v) => '<select class="champ" data-f="' + f + '">' + opts.map(([a, b]) => '<option value="' + esc(a) + '"' + (a === v ? ' selected' : '') + '>' + esc(b) + '</option>').join('') + '</select>';
-  const LIGNES_TYPES = ['Création du site', 'Référencement Google', 'Hébergement (12 mois)', 'Maintenance mensuelle', 'Agent vocal', 'Automatisation'];
+  /* Lignes types proposées : celles du modèle choisi, dans la langue du document. */
+  const lignesTypes = F => { const m = F.modele && (Array.isArray(window.MODELES_DEVIS) ? window.MODELES_DEVIS : []).find(y => y.id === F.modele); const t = m && (m[F.langue] || m.fr); return t ? t.lignes.map(l => l[0]) : []; };
 
+  /* Modèles de devis par métier (modeles-devis.js) : description, lignes, validité et conditions, prix vides. */
+  const MODELES = () => (Array.isArray(window.MODELES_DEVIS) ? window.MODELES_DEVIS : []);
+  const texteModele = (m, l) => (m && (m[l] || m.fr)) || null;
+  function appliquerModele(F, m) {
+    const t = texteModele(m, F.langue); if (!t) return;
+    F.modele = m.id; F.objet = t.objet || '';
+    F.lignes = t.lignes.map(([libelle, detail, qte]) => ({ libelle, detail: detail || '', qte: qte || '1', pu: '' }));
+    if (t.conditions) F.conditions = t.conditions;
+    if (Number(m.validite) > 0) F.validite = String(m.validite);
+  }
+  /* Le document change de langue : si le contenu du modèle n'a pas été retouché, il passe dans l'autre langue. */
+  function modeleIntact(F, m, l) {
+    const t = texteModele(m, l); if (!t) return false;
+    const lignesOk = F.lignes.length === t.lignes.length && F.lignes.every((x, i) => x.libelle === t.lignes[i][0] && x.detail === (t.lignes[i][1] || ''));
+    return lignesOk && (F.objet || '') === (t.objet || '');
+  }
   function htmlForm(c) {
     const F = DV.F, e = emetteur(), devis = F.type === 'devis';
     const devisDuContact = docsDe(c).filter(d => d.type === 'devis' && d.statut !== 'annule' && d.id !== F.id);
     return '<fieldset class="dv-fs"' + (DV.lecture ? ' disabled' : '') + '>' +
       (e.nom ? '' : '<p class="dv-alerte" data-dv-alerte-emetteur>Renseigne ton entreprise dans Réglages : elle apparaît en haut de chaque document. <a href="#/reglages">Aller aux réglages</a></p>') +
       (DV.lecture ? '<p class="dv-info">Document ' + esc(NOM_STATUT[F.statut].toLowerCase()) + ' : lecture seule. Duplique-le pour en faire une nouvelle version.</p>' : '') +
+      (devis && !DV.lecture && MODELES().length ? '<section class="dv-section"><h3>Modèle de devis</h3>' + champ('Partir d’un modèle de ton métier (remplit la description, les lignes et les conditions)', '<select class="champ" data-dv-modele><option value="">Vierge (aucun modèle)</option>' + MODELES().map(m => '<option value="' + esc(m.id) + '"' + (F.modele === m.id ? ' selected' : '') + '>' + esc(m.nom) + '</option>').join('') + '</select>') + '</section>' : '') +
       '<section class="dv-section"><h3>Document</h3><div class="dv-grille">' +
         champ('Numéro', '<input class="champ" value="' + esc(F.numero || 'Attribué à l’enregistrement') + '" disabled data-dv-numero>') +
         champ('Date', inp('date', F.date, 'type="date"')) +
@@ -599,7 +617,7 @@
       (devis ? '<section class="dv-section"><h3>Le projet</h3>' + champ('Description courte (facultatif)', zone('objet', F.objet, 'rows="3" maxlength="900"')) + '</section>' : '') +
       '<section class="dv-section"><h3>Lignes</h3><div class="dv-lignes" data-dv-lignes>' + htmlLignes() + '</div>' +
         '<div class="dv-ajouts"><button type="button" class="btn btn--petit" data-dv-ligne>+ Ajouter une ligne</button>' +
-        (estProprio() ? '<select class="champ dv-types" data-dv-type aria-label="Ajouter une ligne type"><option value="">+ Ligne type…</option>' + LIGNES_TYPES.map(x => '<option>' + esc(x) + '</option>').join('') + '</select>' : '') + '</div>' +
+        (lignesTypes(F).length ? '<select class="champ dv-types" data-dv-type aria-label="Ajouter une ligne type"><option value="">+ Ligne type…</option>' + lignesTypes(F).map(x => '<option>' + esc(x) + '</option>').join('') + '</select>' : '') + '</div>' +
       '</section>' +
       '<section class="dv-section"><h3>Remise et TVA</h3><div class="dv-grille">' +
         champ('Remise', '<div class="duo">' + inp('remise', F.remise, 'inputmode="decimal" placeholder="0"') + sel('remiseMode', [['pct', '%'], ['montant', F.devise]], F.remiseMode) + '</div>') +
@@ -685,10 +703,23 @@
     });
     form.addEventListener('change', ev => {
       const x = ev.target, F = DV.F, c = contact(DV.contactId);
-      if (x.matches('[data-dv-type]')) { if (x.value) { F.lignes.push({ libelle: x.value, detail: '', qte: '1', pu: '' }); x.value = ''; reLignes(); sali(); apercu(); focusDerniere(); } return; }
+      if (x.matches('[data-dv-modele]')) {
+        const m = MODELES().find(y => y.id === x.value);
+        if (!m) { F.modele = ''; return; }
+        const rempli = F.lignes.some(l => String(l.libelle || '').trim() || String(l.pu || '').trim()) || String(F.objet || '').trim();
+        if (rempli && !confirm('Remplacer la description, les lignes et les conditions par celles du modèle « ' + m.nom + ' » ?')) { x.value = F.modele || ''; return; }
+        appliquerModele(F, m); reForm(c); sali(); apercu(); return;
+      }
+      if (x.matches('[data-dv-type]')) { if (x.value) { const m = MODELES().find(y => y.id === F.modele), t = texteModele(m, F.langue), l0 = t && t.lignes.find(l => l[0] === x.value); F.lignes.push({ libelle: x.value, detail: l0 ? l0[1] || '' : '', qte: l0 ? l0[2] || '1' : '1', pu: '' }); x.value = ''; reLignes(); sali(); apercu(); focusDerniere(); } return; }
       const f = x.dataset.f; if (!f) return;
       if (f === 'langue') {
         const e = emetteur(), avant = F.langue; F.langue = x.value === 'en' ? 'en' : 'fr';
+        const mod = F.modele && MODELES().find(y => y.id === F.modele);
+        if (mod && avant !== F.langue && modeleIntact(F, mod, avant)) {
+          const tAvant = texteModele(mod, avant), prix = F.lignes.map(l => l.pu), condAvant = (F.conditions || '').trim() === (tAvant.conditions || '').trim();
+          const garde = F.conditions, val = F.validite; appliquerModele(F, mod); F.validite = val; F.lignes.forEach((l, i) => { l.pu = prix[i] || ''; });
+          if (!condAvant) F.conditions = garde;
+        }
         const P = { fr: e.paiement, en: e.paiementEn }, C = { fr: e.conditions, en: e.conditionsEn };
         if (F.paiement.trim() === (P[avant] || '').trim()) F.paiement = P[F.langue] || '';
         if (F.type === 'devis' && F.conditions.trim() === (C[avant] || '').trim()) F.conditions = C[F.langue] || '';
@@ -1098,7 +1129,7 @@
     const ch = (k, l, type = 'input', extra = '') => champ(l, type === 'zone' ? '<textarea class="champ" data-e="' + k + '" ' + extra + '>' + esc(e[k]) + '</textarea>' : '<input class="champ" data-e="' + k + '" value="' + esc(e[k]) + '" ' + extra + '>');
     const html = '<section class="bloc dv-reg" id="devis-factures"><h2>Devis et factures : ton entreprise</h2>' +
       (e.nom ? '' : '<p class="dv-alerte">Renseigne ton entreprise ici : ces informations apparaissent sur chaque devis et chaque facture.</p>') +
-      '<p class="vide dv-reg__intro">Elles s’impriment en haut, dans le bloc « De » et en bas de chaque document.' + (defaut && e.nom ? ' Valeurs du modèle Weskale, modifiables.' : '') + '</p>' +
+      '<p class="vide dv-reg__intro">Elles s’impriment en haut, dans le bloc « De » et en bas de chaque document.' + (defaut && e.nom ? ' Valeurs d’exemple d’une agence fictive : remplace-les par les tiennes avant ton premier devis.' : '') + '</p>' +
       '<div class="dv-reg__grille">' +
         ch('nom', 'Nom commercial', 'input', 'maxlength="120"') + ch('societe', 'Raison sociale (facultatif)', 'input', 'maxlength="160"') +
         ch('adresse', 'Adresse', 'zone', 'rows="3" maxlength="400"') +

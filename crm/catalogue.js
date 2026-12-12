@@ -204,7 +204,7 @@
       const n = i + 1, l = brut.trim();
       if (!l) return;
       const ch = decouper(l);
-      if (i === 0 && /^(ref|r[ée]f[ée]rence)$/i.test(ch[0] || '') && /^nom$/i.test(ch[1] || '')) return;   /* en-tête */
+      if (i === 0 && /^(ref|r[ée]f[ée]rence)$/i.test(ch[0] || '') && /^(nom|name)$/i.test(ch[1] || '')) return;   /* en-tête (français, ou anglais tel que l'affiche l'interface en EN) */
       const refus = raison => refuses.push({ n, texte: l.slice(0, 120), raison });
       if (ch.length < 4) { refus('il manque des colonnes (attendu : ' + COLONNES.join(';') + ')'); return; }
       const nom = txt(ch[1], MAX_NOM);

@@ -13,6 +13,10 @@
   const STATUTS = ['brouillon', 'envoye', 'signe', 'refuse'];
   const NOM_STATUT = { brouillon: 'Brouillon', envoye: 'Envoyé', signe: 'Signé', refuse: 'Refusé' };
   const NUM = /^(\d{4})-(\d{4,6})$/;
+  /* Message d'interface composé : traduit en entier par son gabarit (i18n.js), jamais morceau par morceau. */
+  const I18 = window.WKI18N || null;
+  const tr = (fr, ...v) => I18 && I18.f ? I18.f(fr, v) : fr.replace(/\{(\d+)\}/g, (x, k) => v[k] ?? '');
+  const lbl = s => I18 && I18.exact ? I18.exact(s) : s;
   const PNG_DATA = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/;
   const LOGO_DATA = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/;
   const LOGO_DEFAUT = 'assets/logo-doc.png';
@@ -115,7 +119,7 @@
     const e = (r.emetteur && typeof r.emetteur === 'object') ? r.emetteur : {};
     const id = (r.identite && typeof r.identite === 'object') ? r.identite : {};
     const logo = e.logo === LOGO_DEFAUT || LOGO_DATA.test(typeof e.logo === 'string' ? e.logo : '') ? e.logo : '';
-    return { nom: txt(e.nom, 120) || txt(id.entreprise, 120) || (estProprio() ? 'Weskale Studio' : ''), societe: txt(e.societe, 160), adresse: txt(e.adresse, 400),
+    return { nom: txt(e.nom, 120) || txt(id.entreprise, 120) || (estProprio() ? 'Agence Exemple' : ''), societe: txt(e.societe, 160), adresse: txt(e.adresse, 400),
       email: txt(e.email, 160), telephone: txt(e.telephone, 40), site: txt(e.site, 120), logo, ruban: e.ruban !== false };
   }
 
@@ -613,8 +617,8 @@
     prestataire: 'Réglages › Devis et factures (nom de ton entreprise)', lieu: 'Réglages › Contrats (lieu de signature)', date: 'texte du contrat' };
   function texteManquantes(l) {
     const ou = k => OU_VAR[k] || 'variable inconnue, à corriger ou retirer dans le texte du contrat';
-    return 'Signature impossible : ' + (l.length > 1 ? l.length + ' variables ne sont pas remplies' : 'une variable n’est pas remplie') + '. ' +
-      l.map(k => '{{' + k + '}} → ' + ou(k)).join(' · ') + '.';
+    return tr('Signature impossible : {0}. {1}.', l.length > 1 ? tr('{0} variables ne sont pas remplies', l.length) : tr('une variable n’est pas remplie'),
+      l.map(k => '{{' + k + '}} → ' + lbl(ou(k))).join(' · '));
   }
   /* Le message reste affiché au-dessus du bouton « Signer » (le toast disparaît vite). */
   function montrerManque(m) {

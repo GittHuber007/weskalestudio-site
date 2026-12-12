@@ -23,6 +23,7 @@ const SOCLE = ['./', './index.html', './manifest.json',
   './assets/topmove-96.png', './assets/topmove-icone-192.png', './assets/topmove-icone-512.png',
   './assets/InterTight.woff2', './assets/JetBrainsMono.woff2'];
 const PRIVE = /donnees|corrections-liens|__sw-etat/;   // jamais en cache : données, pas du code
+const HORS_CACHE = /\/videos\//;          // vidéos d'aide (20-25 Mo, lecture par plages) : réseau seul, jamais en cache
 const DELAI_SYNC = 60000;                  // au plus une vérification par minute
 let dernierSync = 0;
 
@@ -132,7 +133,7 @@ self.addEventListener('message', e => {
 
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
-  if (r.method !== 'GET' || u.origin !== location.origin || PRIVE.test(u.pathname)) return;
+  if (r.method !== 'GET' || u.origin !== location.origin || PRIVE.test(u.pathname) || HORS_CACHE.test(u.pathname)) return;
 
   /* Une publication est prise en compte toute seule : à chaque navigation on revérifie
      index.html (une fois par minute au plus, et on ne retélécharge que si la liste a changé). */
