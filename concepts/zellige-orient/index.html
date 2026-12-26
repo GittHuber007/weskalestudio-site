@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zellige Orient, Moroccan zellige</title>
+<meta name="description" content="Moroccan zellige in three glazes, delivered to the Middle East. Measure your wall and request a quote.">
+<meta name="robots" content="noindex,nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Hanken+Grotesk:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a class="logo" href="#top">Zellige Orient</a>
+  <nav>
+    <a href="#glazes" data-t="nav1">Glazes</a><a href="#wall" data-t="nav2">Your wall</a><a href="#delivery" data-t="nav3">Delivery</a>
+  </nav>
+  <div class="lang" role="group" aria-label="Language"><button type="button" data-lang="en">EN</button><button type="button" data-lang="fr">FR</button></div>
+</header>
+
+<main id="top">
+<section class="hero">
+  <div class="pic"><video id="film" src="img/film.mp4" poster="img/film-poster.jpg" width="1280" height="720" autoplay muted loop playsinline data-alt="altHero" aria-label="Slow film of zellige walls: an emerald hammam, a sage bathroom, a riad courtyard and a black kitchen"></video></div>
+  <div class="txt">
+    <h1 data-t="h1">Moroccan zellige, delivered to the Middle East</h1>
+    <p data-t="lead">Glazed clay tiles, cut by hand. Three glazes, sold by the square metre for kitchens, bathrooms and hammams.</p>
+    <p class="acts"><a class="btn" href="#glazes" data-t="cta1">See the glazes</a><a class="lnk" href="#wall" data-t="cta2">Measure your wall</a></p>
+  </div>
+</section>
+
+<section class="glazes wrap" id="glazes">
+  <div class="col">
+    <div class="intro"><h2 data-t="gT">Three glazes</h2><p data-t="gP">The same clay and the same hand, with three very different ways of holding the light.</p></div>
+    <article data-g="sage"></article>
+  </div>
+  <div class="col">
+    <article data-g="emerald"></article>
+    <article data-g="black"></article>
+  </div>
+</section>
+
+<section class="wall" id="wall">
+  <div class="wrap">
+    <div class="head">
+      <h2 data-t="wT">Your wall, tile by tile</h2>
+      <p data-t="wP">Enter the dimensions. The drawing is to scale and its colours are taken from the photographs.</p>
+    </div>
+    <form id="f">
+      <fieldset><legend data-t="fG">Glaze</legend><div class="opts" id="gl"></div></fieldset>
+      <div class="two">
+        <label for="w"><span data-t="fW">Width (m)</span><input id="w" type="number" inputmode="decimal" min="0.3" max="20" step="0.1" value="3"></label>
+        <label for="h"><span data-t="fH">Height (m)</span><input id="h" type="number" inputmode="decimal" min="0.3" max="6" step="0.1" value="1.8"></label>
+      </div>
+      <label for="c"><span data-t="fC">Delivery country</span><select id="c"></select></label>
+      <label class="chk" for="s"><input id="s" type="checkbox" checked><span data-t="fS">Send me a sample first</span></label>
+      <button class="btn" type="submit" data-t="ask">Request a quote on WhatsApp</button>
+    </form>
+    <div class="view">
+      <div class="stage"><canvas id="cv" role="img"></canvas></div>
+      <dl aria-live="polite">
+        <div><dt data-t="rA">Wall surface</dt><dd id="rA"></dd></div>
+        <div><dt data-t="rN">Tiles on the wall</dt><dd id="rN"></dd></div>
+        <div><dt data-t="rO">To order, 10% spare included</dt><dd id="rO"></dd></div>
+        <div id="pr" hidden><dt data-t="rP">Price of the tiles</dt><dd id="rP"></dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section class="know wrap">
+  <h2 data-t="kT">Good to know before you order</h2>
+  <div>
+    <h3 data-t="k1">No two tiles match</h3><p data-t="k1p">Shade, thickness and edges vary from one piece to the next. Small chips and pinholes in the glaze belong to the material.</p>
+    <h3 data-t="k2">Mix the boxes</h3><p data-t="k2p">Open several boxes and blend the tiles before laying, so that the shades spread evenly across the wall.</p>
+    <h3 data-t="k3">Lay them close</h3><p data-t="k3p">Zellige is set with very thin joints. A tiler who already knows the material makes a visible difference.</p>
+  </div>
+</section>
+
+<section class="ship" id="delivery">
+  <div class="wrap">
+    <div><h2 data-t="dT">From Morocco to your site</h2><p data-t="dP">Send your surface and your country. The quote sets out the tiles, the freight and the lead time, before any payment.</p><a class="btn" href="#wall" data-t="dC">Prepare my request</a></div>
+    <ul id="cl"></ul>
+  </div>
+</section>
+</main>
+<footer class="wrap"><span class="logo">Zellige Orient</span><span data-t="foot">Moroccan zellige for the Middle East</span><small data-t="mock">Mock-up by Weskale Studio. This is not a live shop.</small></footer>
+<script src="palette.js"></script><script src="site.js"></script>
+</body>
+</html>
