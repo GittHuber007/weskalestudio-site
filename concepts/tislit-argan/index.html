@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tislit, Moroccan argan oil wholesaler for the Middle East</title>
+<meta name="description" content="Moroccan wholesaler of argan oil, in tanks, drums and full containers, for importers in the Middle East.">
+<meta name="robots" content="noindex,nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Belleza&family=Figtree:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a class="logo" href="#top">TISLIT</a>
+  <nav><a href="#supply" data-t="n1">What we supply</a><a href="#who" data-t="n2">Who we are</a><a href="#delivery" data-t="n3">Delivery</a></nav>
+  <div class="lang" role="group" aria-label="Language"><button type="button" data-lang="en">EN</button><button type="button" data-lang="fr">FR</button></div>
+  <a class="bagb" href="#quote" data-t="top">Get a quote</a>
+</header>
+<main id="top">
+<section class="hero">
+  <picture><source media="(max-width:700px)" srcset="img/quai-m.webp"><img src="img/quai.webp" width="2400" height="1340" fetchpriority="high" data-alt="aH" alt="Open shipping container loaded with oil drums, with tanks of golden argan oil on the dock"></picture>
+  <div class="txt">
+    <h1 data-t="h1">Moroccan argan oil by the container</h1>
+    <p data-t="lead">We are Moroccan wholesalers. We ship argan oil in volume to importers, distributors and manufacturers in the Middle East.</p>
+    <a class="btn" href="#quote" data-t="cta">Ask for a wholesale price</a>
+  </div>
+</section>
+
+<section class="oils" id="supply"><div class="intro"><h2 data-t="oT">What we supply</h2><p data-t="oP">Argan oil in volume only. Prices depend on the quantity, the format and the port of delivery.</p></div><div class="shelf" id="shelf"></div></section>
+
+<section class="load">
+  <div class="intro"><h2 data-t="lT">How a container is filled</h2><p data-t="lP">The oil stays in its drums or tanks. We load them on pallets and strap them so that nothing moves at sea.</p></div>
+  <div class="pair">
+    <figure><img src="img/charge-futs.webp" width="1500" height="1125" loading="lazy" data-alt="aF" alt="Open container filled with green steel drums on two levels, with a wrapped pallet of drums on the ground"><figcaption><h3 data-t="l1">Loaded with drums</h3><p data-t="l1p">Four drums side by side, on two levels of pallets, wrapped in film and strapped.</p></figcaption></figure>
+    <figure><img src="img/charge-cuves.webp" width="1500" height="1125" loading="lazy" data-alt="aC" alt="Open container filled with four visible tanks of amber argan oil, two by two, held by orange straps"><figcaption><h3 data-t="l2">Loaded with tanks</h3><p data-t="l2p">Two tanks side by side, on two levels, with an air bag between them and straps across the front.</p></figcaption></figure>
+  </div>
+</section>
+
+<section class="who" id="who">
+  <img src="img/entrepot.webp" width="2400" height="1340" loading="lazy" data-alt="aT" alt="Warehouse with rows of oil tanks and stacked steel drums">
+  <div class="txt"><h2 data-t="tT">A wholesaler in the country of the argan tree</h2><p data-t="tP">The argan tree grows in the southwest of Morocco and almost nowhere else. We are Moroccan, we buy where the oil is made, and we sell it by volume to professionals in the Middle East.</p></div>
+</section>
+
+<section class="make">
+  <img src="img/amandons.webp" width="1600" height="893" loading="lazy" data-alt="aK" alt="Argan nuts, broken shells and pale kernels on linen, with a smooth stone">
+  <div><h2 data-t="mT">Two oils for two markets</h2>
+    <dl>
+      <dt data-t="m1">Cosmetic oil</dt><dd data-t="m1p">Pressed from raw kernels. For cosmetics manufacturers, skincare brands and bottlers.</dd>
+      <dt data-t="m2">Culinary oil</dt><dd data-t="m2p">Pressed from roasted kernels, with a nutty taste. For food importers, bottlers and distributors.</dd>
+    </dl></div>
+</section>
+
+<section class="ship" id="delivery">
+  <img src="img/navire.webp" width="2200" height="1228" loading="lazy" data-alt="aS" alt="Container ship leaving the Moroccan coast at the end of the day">
+  <div class="body"><h2 data-t="sT">From Morocco to your port</h2>
+    <ol>
+      <li><h3 data-t="s1">Your request</h3><p data-t="s1p">You tell us the oil, the format, the volume and the country.</p></li>
+      <li><h3 data-t="s2">Our quote</h3><p data-t="s2p">You receive a wholesale price, with the delivery terms and the lead time in writing.</p></li>
+      <li><h3 data-t="s3">Shipping</h3><p data-t="s3p">Once you approve the quote, we load the order and ship it from Morocco by sea.</p></li>
+    </ol></div>
+</section>
+
+<section class="quote" id="quote">
+  <div><h2 data-t="qT">Ask for a wholesale price</h2><p data-t="qP">Fill in what you need. Your request opens in WhatsApp, ready to send.</p></div>
+  <form id="f">
+    <fieldset><legend data-t="f0">Quantities</legend><div id="rows"></div></fieldset>
+    <label class="oil"><span data-t="f4">Type of oil</span><select name="oil" id="oil"></select></label>
+    <div class="two">
+      <label><span data-t="f1">Company</span><input name="company" autocomplete="organization" required></label>
+      <label><span data-t="f2">Country of delivery</span><select name="country" id="country" required></select></label>
+    </div>
+    <label><span data-t="f3">Anything else we should know (optional)</span><textarea name="note" rows="3"></textarea></label>
+    <button class="btn" data-t="go">Prepare my request</button><p id="msg" role="status"></p>
+  </form>
+</section>
+</main>
+<footer><span class="logo">TISLIT</span><p data-t="foot">Mock-up by Weskale Studio. The brand is an example and the site does not take orders.</p></footer>
+<script src="site.js"></script>
+</body>
+</html>
